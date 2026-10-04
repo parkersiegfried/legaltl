@@ -6,9 +6,12 @@ import { NotFoundError, toHttpError } from './errors';
 import type { Logger } from './logger';
 import type { ModelRole } from './models/factory';
 import type { ModelProvider } from './models/provider';
-import { NO_SESSIONS, type SessionDocuments } from './pipeline/query';
+import type { OcrEngine } from './documents/ocr';
+import type { SessionDocuments } from './pipeline/query';
 import { healthRoutes } from './routes/health';
 import { queryRoutes } from './routes/query';
+import { sessionRoutes } from './routes/session';
+import { SessionStore } from './session/store';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -22,11 +25,23 @@ export interface BuildAppOptions {
   /** Migrated database; the caller owns it and closes it after the app. */
   db: Db;
   providers: Record<ModelRole, ModelProvider>;
-  /** Session documents for queries. Defaults to none until the session store exists. */
+  /** OCR engine from `detectOcr`, or null when OCR is unavailable (the default). */
+  ocr?: OcrEngine | null;
+  /** In-memory session store. Defaults to a new one, purged when the app closes. */
+  store?: SessionStore;
+  /** Document lookup for queries. Defaults to the session store; tests may stub it. */
   sessions?: SessionDocuments;
 }
 
-export function buildApp({ config, logger, db, providers, sessions }: BuildAppOptions) {
+export function buildApp({
+  config,
+  logger,
+  db,
+  providers,
+  ocr = null,
+  store = new SessionStore({ settings: config.session, log: logger }),
+  sessions = store,
+}: BuildAppOptions) {
   const app = fastify({
     loggerInstance: logger,
     genReqId: () => randomUUID(),
@@ -53,10 +68,13 @@ export function buildApp({ config, logger, db, providers, sessions }: BuildAppOp
     throw new NotFoundError(`Route ${request.method} ${request.url} not found`);
   });
 
+  app.addHook('onClose', async () => store.purgeAll());
+
   void app.register(healthRoutes, { prefix: '/api' });
+  void app.register(sessionRoutes, { prefix: '/api', config, store, ocr });
   void app.register(queryRoutes, {
     prefix: '/api',
-    deps: { config, db, providers, sessions: sessions ?? NO_SESSIONS },
+    deps: { config, db, providers, sessions },
   });
 
   return app;

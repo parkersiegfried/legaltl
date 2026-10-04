@@ -16,6 +16,7 @@ export const ERROR_CODES = [
   'QUERY_TOO_LONG',
   'GENERATOR_REFUSED',
   'GENERATOR_OUTPUT_TRUNCATED',
+  'OCR_FAILED',
 ] as const;
 
 export const errorCodeSchema = z.enum(ERROR_CODES);
@@ -150,3 +151,54 @@ export const queryResponseSchema = z.discriminatedUnion('action', [
   }),
 ]);
 export type QueryResponse = z.infer<typeof queryResponseSchema>;
+
+// --- Sessions and documents (§8) ---
+
+/** POST /api/session response. The ID is 128 random bits as 32 hex characters. */
+export const createSessionResponseSchema = z.strictObject({ sessionId: z.string() });
+export type CreateSessionResponse = z.infer<typeof createSessionResponseSchema>;
+
+/** Body of POST /api/session/heartbeat and POST /api/session/close. */
+export const sessionRefSchema = z.strictObject({ sessionId: sessionIdSchema });
+export type SessionRef = z.infer<typeof sessionRefSchema>;
+
+export const DOCUMENT_KINDS = ['pdf', 'docx'] as const;
+export const documentKindSchema = z.enum(DOCUMENT_KINDS);
+export type DocumentKind = z.infer<typeof documentKindSchema>;
+
+/**
+ * What the server knows about the session's document. Never includes content or the filename.
+ * `ocr` is true when the server runs (or ran) OCR; the client then renders the OCR'd PDF from
+ * GET /api/session/document instead of the original file.
+ */
+export const documentInfoSchema = z.strictObject({
+  kind: documentKindSchema,
+  pageCount: z.int().nonnegative(),
+  ocr: z.boolean(),
+});
+export type DocumentInfo = z.infer<typeof documentInfoSchema>;
+
+/**
+ * GET /api/session/status response, also the shape of the upload response.
+ * - `empty`: no document. - `processing`: OCR is running; poll again.
+ * - `ready`: the document can be queried. - `failed`: OCR failed; `error` says why, with the
+ *   upload's requestId.
+ */
+export const sessionStatusResponseSchema = z.discriminatedUnion('status', [
+  z.strictObject({ status: z.literal('empty') }),
+  z.strictObject({ status: z.literal('processing'), document: documentInfoSchema }),
+  z.strictObject({ status: z.literal('ready'), document: documentInfoSchema }),
+  z.strictObject({
+    status: z.literal('failed'),
+    document: documentInfoSchema,
+    error: apiErrorSchema,
+  }),
+]);
+export type SessionStatusResponse = z.infer<typeof sessionStatusResponseSchema>;
+
+/** POST /api/session/document response: 200 when ready, 202 while OCR runs. */
+export const uploadResponseSchema = z.discriminatedUnion('status', [
+  z.strictObject({ status: z.literal('processing'), document: documentInfoSchema }),
+  z.strictObject({ status: z.literal('ready'), document: documentInfoSchema }),
+]);
+export type UploadResponse = z.infer<typeof uploadResponseSchema>;

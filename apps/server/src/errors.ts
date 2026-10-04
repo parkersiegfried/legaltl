@@ -16,6 +16,7 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   QUERY_TOO_LONG: 413,
   GENERATOR_REFUSED: 502,
   GENERATOR_OUTPUT_TRUNCATED: 502,
+  OCR_FAILED: 422,
 };
 
 /**

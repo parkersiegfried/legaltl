@@ -3,6 +3,7 @@ import { buildApp } from './app';
 import { DEFAULT_ENV_PATH, loadConfig, resolveDatabasePath } from './config';
 import { closeDatabase, openDatabase } from './db/client';
 import { runMigrations } from './db/migrate';
+import { detectOcr } from './documents/ocr';
 import { createLogger } from './logger';
 import { createModelProviders } from './models/factory';
 
@@ -18,7 +19,8 @@ try {
   const providers = createModelProviders(config);
   const db = openDatabase(resolveDatabasePath(config));
   runMigrations(db);
-  const app = buildApp({ config, logger, db, providers });
+  const ocr = await detectOcr(config.ocr.enabled, { log: logger });
+  const app = buildApp({ config, logger, db, providers, ocr });
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.once(signal, () => {

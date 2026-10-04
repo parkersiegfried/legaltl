@@ -53,3 +53,13 @@ Chat clause questions are matched to sections by code, not a model: numbered ref
 cut off at `maxOutputTokens`, the user gets `GENERATOR_REFUSED` or `GENERATOR_OUTPUT_TRUNCATED` and
 nothing is audited. Prompts are versioned files in `apps/server/src/prompts/`; the versions used are
 logged and stored with each audit record.
+
+## Scanned PDFs (optional OCR)
+
+PDFs without a text layer are rejected with `PDF_NO_TEXT_LAYER` unless local OCR is installed:
+
+- macOS: `brew install ocrmypdf`
+- Debian/Ubuntu: `apt install ocrmypdf`
+
+With `ocr.enabled: auto` (the default) the server detects `ocrmypdf` at startup and logs whether
+OCR is available. `true` makes it required (startup fails without it); `false` turns it off.
