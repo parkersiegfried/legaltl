@@ -1,5 +1,12 @@
-import type Anthropic from '@anthropic-ai/sdk';
-import type { ProviderConfig } from '@legaltl/shared';
+import type {
+  BetaMessage as Message,
+  BetaMessageStreamParams as StreamParams,
+  BetaOutputConfig,
+  BetaTextBlock,
+  BetaTextBlockParam,
+  BetaToolUseBlock,
+} from '@anthropic-ai/sdk/resources/beta/messages';
+import type { Effort, ProviderConfig } from '@legaltl/shared';
 import {
   parseJsonOutput,
   toModelProviderError,
@@ -10,26 +17,40 @@ import {
 } from './provider';
 
 export type AnthropicProviderConfig = Extract<ProviderConfig, { type: 'anthropic' }>;
-type AnthropicStructuredOutput = AnthropicProviderConfig['structuredOutput'];
 
-/** The slice of the SDK client this adapter uses, so tests can pass a fake. */
+/**
+ * The slice of the SDK client this adapter uses, so tests can pass a fake. Requests go through
+ * the beta Messages endpoint because server-side refusal fallback (`fallbacks`) is a beta
+ * parameter; without beta headers it behaves like the standard endpoint.
+ */
 export interface AnthropicClient {
-  messages: {
-    stream(params: Anthropic.MessageStreamParams): { finalMessage(): Promise<Anthropic.Message> };
+  beta: {
+    messages: {
+      stream(params: StreamParams): { finalMessage(): Promise<Message> };
+    };
   };
 }
 
 /** Name of the tool the model is forced to call in `tool` structured-output mode. */
 export const STRUCTURED_OUTPUT_TOOL = 'structured_output';
 
+/** Beta header for `fallbacks: "default"` (the array form uses a different header). */
+export const REFUSAL_FALLBACK_BETA = 'server-side-fallback-2026-07-01';
+
+export interface AnthropicRequestSettings {
+  structuredOutput: AnthropicProviderConfig['structuredOutput'];
+  refusalFallback: boolean;
+  effort?: Effort;
+}
+
 export function buildAnthropicParams(
   req: CompletionRequest,
   model: string,
-  structuredOutput: AnthropicStructuredOutput,
-): Anthropic.MessageStreamParams {
+  settings: AnthropicRequestSettings,
+): StreamParams {
   // Render order is tools -> system -> messages, so the breakpoint on the last system block caches
   // the tool definition (tool mode), the system prompt, and the cacheable prefix.
-  const system: Anthropic.TextBlockParam[] = [{ type: 'text', text: req.system }];
+  const system: BetaTextBlockParam[] = [{ type: 'text', text: req.system }];
   if (req.cacheablePrefix) {
     system.push({
       type: 'text',
@@ -38,16 +59,19 @@ export function buildAnthropicParams(
     });
   }
 
-  const params: Anthropic.MessageStreamParams = {
+  const params: StreamParams = {
     model,
     max_tokens: req.maxOutputTokens,
     system,
     messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
   };
 
+  const outputConfig: BetaOutputConfig = {};
+  if (settings.effort) outputConfig.effort = settings.effort;
+
   if (req.jsonSchema) {
-    if (structuredOutput === 'json_schema') {
-      params.output_config = { format: { type: 'json_schema', schema: req.jsonSchema } };
+    if (settings.structuredOutput === 'json_schema') {
+      outputConfig.format = { type: 'json_schema', schema: req.jsonSchema };
     } else {
       params.tools = [
         {
@@ -59,10 +83,16 @@ export function buildAnthropicParams(
       params.tool_choice = { type: 'tool', name: STRUCTURED_OUTPUT_TOOL };
     }
   }
+  if (Object.keys(outputConfig).length > 0) params.output_config = outputConfig;
+
+  if (settings.refusalFallback) {
+    params.betas = [REFUSAL_FALLBACK_BETA];
+    params.fallbacks = 'default';
+  }
   return params;
 }
 
-function toStopReason(reason: Anthropic.StopReason | null): StopReason {
+function toStopReason(reason: Message['stop_reason']): StopReason {
   switch (reason) {
     case 'end_turn':
     case 'stop_sequence':
@@ -78,16 +108,17 @@ function toStopReason(reason: Anthropic.StopReason | null): StopReason {
   }
 }
 
-export function parseAnthropicMessage(
-  message: Anthropic.Message,
-  req: CompletionRequest,
-): CompletionResult {
+export function parseAnthropicMessage(message: Message, req: CompletionRequest): CompletionResult {
+  // Top-level usage covers the attempt that produced the message (the fallback model's, after a
+  // fallback); usage.iterations would list each attempt.
   const { usage } = message;
   const cacheReadTokens = usage.cache_read_input_tokens ?? 0;
   const result: CompletionResult = {
-    // Only text blocks: thinking blocks (empty by default on current models) are not output.
+    // Only text blocks: thinking blocks (empty by default on current models) are not output. After
+    // a mid-stream refusal fallback, the fallback model continues the declined model's partial
+    // text, so the text blocks on both sides of the `fallback` block form one answer.
     text: message.content
-      .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+      .filter((b): b is BetaTextBlock => b.type === 'text')
       .map((b) => b.text)
       .join(''),
     usage: {
@@ -95,14 +126,19 @@ export function parseAnthropicMessage(
       outputTokens: usage.output_tokens,
       cacheReadTokens,
     },
+    // After a fallback this names the fallback model that served the request.
     model: message.model,
     stopReason: toStopReason(message.stop_reason),
   };
+  // A fallback_message iteration is the served-by signal; sticky-routed turns carry no
+  // `fallback` content block, so the block alone is not enough.
+  if (usage.iterations?.some((i) => i.type === 'fallback_message')) {
+    result.servedByFallback = true;
+  }
 
   if (req.jsonSchema) {
     const toolUse = message.content.find(
-      (b): b is Anthropic.ToolUseBlock =>
-        b.type === 'tool_use' && b.name === STRUCTURED_OUTPUT_TOOL,
+      (b): b is BetaToolUseBlock => b.type === 'tool_use' && b.name === STRUCTURED_OUTPUT_TOOL,
     );
     if (toolUse) {
       result.text = JSON.stringify(toolUse.input);
@@ -120,6 +156,8 @@ export interface AnthropicProviderOptions {
   name: string;
   config: AnthropicProviderConfig;
   model: string;
+  /** `effort` from the model role config; omitted means the model's default. */
+  effort?: Effort;
   client: AnthropicClient;
 }
 
@@ -127,12 +165,16 @@ export class AnthropicProvider implements ModelProvider {
   constructor(private readonly options: AnthropicProviderOptions) {}
 
   async complete(req: CompletionRequest): Promise<CompletionResult> {
-    const { name, config, model, client } = this.options;
-    const params = buildAnthropicParams(req, model, config.structuredOutput);
-    let message: Anthropic.Message;
+    const { name, config, model, effort, client } = this.options;
+    const params = buildAnthropicParams(req, model, {
+      structuredOutput: config.structuredOutput,
+      refusalFallback: config.refusalFallback,
+      effort,
+    });
+    let message: Message;
     try {
       // Streaming avoids HTTP timeouts on long generator inputs and outputs.
-      message = await client.messages.stream(params).finalMessage();
+      message = await client.beta.messages.stream(params).finalMessage();
     } catch (err) {
       throw toModelProviderError(name, err);
     }

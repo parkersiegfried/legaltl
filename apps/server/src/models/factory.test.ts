@@ -1,4 +1,7 @@
-import type Anthropic from '@anthropic-ai/sdk';
+import type {
+  BetaMessage,
+  BetaMessageStreamParams,
+} from '@anthropic-ai/sdk/resources/beta/messages';
 import type OpenAI from 'openai';
 import { describe, expect, it, vi } from 'vitest';
 import { parseConfig } from '../config';
@@ -36,7 +39,7 @@ const withRole = (role: 'classifier' | 'generator', provider: string, model: str
 });
 
 function fakeDeps(env: Record<string, string | undefined> = {}) {
-  const anthropicStream = vi.fn((params: Anthropic.MessageStreamParams) => {
+  const anthropicStream = vi.fn((params: BetaMessageStreamParams) => {
     void params;
     return {
       finalMessage: () =>
@@ -45,7 +48,7 @@ function fakeDeps(env: Record<string, string | undefined> = {}) {
           content: [],
           stop_reason: 'end_turn',
           usage: { input_tokens: 1, output_tokens: 1 },
-        } as unknown as Anthropic.Message),
+        } as unknown as BetaMessage),
     };
   });
   const openAiCreate = vi.fn((params: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming) => {
@@ -53,7 +56,7 @@ function fakeDeps(env: Record<string, string | undefined> = {}) {
     return Promise.resolve({ model: 'm', choices: [] } as unknown as OpenAI.Chat.ChatCompletion);
   });
   const createAnthropicClient = vi.fn((): AnthropicClient => ({
-    messages: { stream: anthropicStream },
+    beta: { messages: { stream: anthropicStream } },
   }));
   const createOpenAiClient = vi.fn((): OpenAiClient => ({
     chat: { completions: { create: openAiCreate } },
@@ -96,6 +99,35 @@ describe('createModelProvider', () => {
       jsonSchema: { type: 'object' },
     });
     expect(fake.anthropicStream.mock.calls[0]![0].tool_choice?.type).toBe('tool');
+  });
+
+  it('passes the role effort and the provider refusal fallback to Anthropic', async () => {
+    const fake = fakeDeps({ ANTHROPIC_API_KEY: 'sk-test' });
+    const configured = parseConfig({
+      ...config,
+      models: {
+        ...config.models,
+        generator: { ...config.models.generator, effort: 'xhigh' },
+      },
+      providers: {
+        ...config.providers,
+        anthropic: { type: 'anthropic', apiKeyEnv: 'ANTHROPIC_API_KEY', refusalFallback: true },
+      },
+    });
+    await createModelProvider(configured, 'generator', fake.deps).complete(request);
+    const params = fake.anthropicStream.mock.calls[0]![0];
+    expect(params.output_config).toEqual({ effort: 'xhigh' });
+    expect(params.fallbacks).toBe('default');
+  });
+
+  it('passes the role effort to an OpenAI-compatible provider as reasoning_effort', async () => {
+    const fake = fakeDeps();
+    const configured = parseConfig({
+      ...config,
+      models: { ...config.models, classifier: { ...config.models.classifier, effort: 'low' } },
+    });
+    await createModelProvider(configured, 'classifier', fake.deps).complete(request);
+    expect(fake.openAiCreate.mock.calls[0]![0].reasoning_effort).toBe('low');
   });
 
   it('builds an OpenAI-compatible provider with baseUrl, API key, model, and mode', async () => {

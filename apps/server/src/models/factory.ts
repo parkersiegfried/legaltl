@@ -45,7 +45,7 @@ export function createModelProvider(
   deps: ProviderFactoryDeps = {},
 ): ModelProvider {
   const env = deps.env ?? process.env;
-  const { provider: name, model } = config.models[role];
+  const { provider: name, model, effort } = config.models[role];
   const providerConfig = config.providers[name];
   if (!providerConfig) {
     throw new ConfigError(`models.${role}.provider "${name}" is not defined under providers`);
@@ -59,6 +59,7 @@ export function createModelProvider(
         name,
         config: providerConfig,
         model,
+        effort,
         client: createClient({ apiKey }),
       });
     }
@@ -71,10 +72,12 @@ export function createModelProvider(
         name,
         config: providerConfig,
         model,
+        effort,
         client: createClient({ apiKey, baseURL: providerConfig.baseUrl }),
       });
     }
     case 'mock':
+      // Scripted replies don't think, so `effort` has nothing to control.
       return new MockProvider(deps.mockScripts?.[role], model);
   }
 }

@@ -46,11 +46,14 @@ describe('loadConfig', () => {
       provider: 'anthropic',
       model: 'claude-sonnet-5-5',
       maxOutputTokens: 512,
+      effort: 'low',
     });
+    expect(config.models.generator.effort).toBeUndefined();
     expect(config.providers.anthropic).toEqual({
       type: 'anthropic',
       apiKeyEnv: 'ANTHROPIC_API_KEY',
       structuredOutput: 'json_schema',
+      refusalFallback: true,
     });
     expect(config.server).toEqual({ host: '127.0.0.1', port: 8787 });
     expect(config.ocr.enabled).toBe('auto');
@@ -130,6 +133,23 @@ describe('parseConfig', () => {
     expect(config.database).toEqual({ path: 'data/legaltl.sqlite' });
   });
 
+  it('leaves effort unset and refusal fallback off unless configured', () => {
+    const config = parseConfig(minimal());
+    expect(config.models.classifier.effort).toBeUndefined();
+    expect(config.providers.anthropic).toMatchObject({ refusalFallback: false });
+  });
+
+  it('accepts every effort level', () => {
+    for (const effort of ['low', 'medium', 'high', 'xhigh', 'max']) {
+      const raw = minimal();
+      const config = parseConfig({
+        ...raw,
+        models: { ...raw.models, classifier: { ...raw.models.classifier, effort } },
+      });
+      expect(config.models.classifier.effort).toBe(effort);
+    }
+  });
+
   it.each<[string, (c: Record<string, unknown>) => void, string]>([
     ['missing models', (c) => delete c.models, 'models'],
     [
@@ -147,6 +167,23 @@ describe('parseConfig', () => {
     ['port out of range', (c) => (c.server = { port: 70000 }), 'server.port'],
     ['non-http rickroll URL', (c) => (c.rickrollUrl = 'javascript:alert(1)'), 'rickrollUrl'],
     ['bad ocr.enabled value', (c) => (c.ocr = { enabled: 'yes' }), 'ocr.enabled'],
+    [
+      'unknown effort level',
+      (c) =>
+        (c.models = {
+          ...minimal().models,
+          classifier: { ...minimal().models.classifier, effort: 'minimal' },
+        }),
+      'models.classifier.effort',
+    ],
+    [
+      'non-boolean refusalFallback',
+      (c) =>
+        (c.providers = {
+          anthropic: { type: 'anthropic', apiKeyEnv: 'K', refusalFallback: 'default' },
+        }),
+      'providers.anthropic.refusalFallback',
+    ],
     [
       'expiry not longer than heartbeat',
       (c) => (c.session = { heartbeatSeconds: 30, expireAfterSeconds: 30 }),

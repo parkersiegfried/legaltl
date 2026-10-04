@@ -1,4 +1,4 @@
-import type { ProviderConfig } from '@legaltl/shared';
+import type { Effort, ProviderConfig } from '@legaltl/shared';
 import type OpenAI from 'openai';
 import {
   parseJsonOutput,
@@ -39,6 +39,7 @@ export function buildOpenAiParams(
   req: CompletionRequest,
   model: string,
   mode: StructuredOutputMode,
+  effort?: Effort,
 ): ChatParams {
   // OpenAI-compatible servers cache prompt prefixes automatically, so the cacheable prefix just
   // needs to come first and stay stable; per-request text goes in the user messages.
@@ -57,6 +58,8 @@ export function buildOpenAiParams(
       ...req.messages.map((m) => ({ role: m.role, content: m.content })),
     ],
   };
+  // Only when configured: servers whose models don't reason may reject the field.
+  if (effort) params.reasoning_effort = effort;
 
   if (req.jsonSchema) {
     switch (mode) {
@@ -146,6 +149,8 @@ export interface OpenAiCompatibleProviderOptions {
   name: string;
   config: OpenAiCompatibleProviderConfig;
   model: string;
+  /** `effort` from the model role config, sent as `reasoning_effort`. */
+  effort?: Effort;
   client: OpenAiClient;
 }
 
@@ -153,8 +158,8 @@ export class OpenAiCompatibleProvider implements ModelProvider {
   constructor(private readonly options: OpenAiCompatibleProviderOptions) {}
 
   async complete(req: CompletionRequest): Promise<CompletionResult> {
-    const { name, config, model, client } = this.options;
-    const params = buildOpenAiParams(req, model, config.structuredOutput);
+    const { name, config, model, effort, client } = this.options;
+    const params = buildOpenAiParams(req, model, config.structuredOutput, effort);
     let completion: OpenAI.Chat.ChatCompletion;
     try {
       completion = await client.chat.completions.create(params);

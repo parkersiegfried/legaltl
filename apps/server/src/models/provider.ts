@@ -52,6 +52,11 @@ export interface CompletionResult {
   /** The model that actually served the request, as reported by the provider. */
   model: string;
   stopReason: StopReason;
+  /**
+   * True when the requested model declined and the provider's refusal fallback produced this
+   * result; `model` then names the fallback model.
+   */
+  servedByFallback?: boolean;
 }
 
 export interface ModelProvider {

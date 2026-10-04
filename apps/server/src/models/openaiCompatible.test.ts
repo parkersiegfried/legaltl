@@ -1,3 +1,4 @@
+import type { Effort } from '@legaltl/shared';
 import OpenAI from 'openai';
 import { describe, expect, it, vi } from 'vitest';
 import { AppError } from '../errors';
@@ -49,7 +50,11 @@ function completion(
   } as unknown as OpenAI.Chat.ChatCompletion;
 }
 
-function setup(reply: OpenAI.Chat.ChatCompletion | Error, mode: Mode = 'json_schema') {
+function setup(
+  reply: OpenAI.Chat.ChatCompletion | Error,
+  mode: Mode = 'json_schema',
+  effort?: Effort,
+) {
   const create = vi.fn((params: ChatParams) => {
     void params;
     return reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply);
@@ -64,6 +69,7 @@ function setup(reply: OpenAI.Chat.ChatCompletion | Error, mode: Mode = 'json_sch
       structuredOutput: mode,
     },
     model: 'deepseek-chat',
+    effort,
     client,
   });
   const params = () => create.mock.calls[0]![0];
@@ -82,6 +88,12 @@ describe('OpenAiCompatibleProvider request shaping', () => {
         { role: 'user', content: 'What is severability?' },
       ],
     });
+  });
+
+  it('sends the configured effort as reasoning_effort', async () => {
+    const { provider, params } = setup(completion({ content: 'ok' }), 'json_schema', 'low');
+    await provider.complete(baseRequest);
+    expect(params().reasoning_effort).toBe('low');
   });
 
   it('json_schema mode sends a strict response_format', async () => {
