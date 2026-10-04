@@ -127,6 +127,7 @@ describe('parseConfig', () => {
       closeGraceSeconds: 10,
     });
     expect(config.server).toEqual({ host: '127.0.0.1', port: 8787 });
+    expect(config.database).toEqual({ path: 'data/legaltl.sqlite' });
   });
 
   it.each<[string, (c: Record<string, unknown>) => void, string]>([

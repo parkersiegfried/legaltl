@@ -12,5 +12,6 @@ generator: { excerptContextChars: 3000, maxDocumentTokens: 150000, chunkTokens: 
 uploads: { maxFileSizeMB: 100, maxPages: 400, docxWordsPerPageFallback: 500 }
 ocr: { enabled: auto } # auto | true | false
 session: { heartbeatSeconds: 30, expireAfterSeconds: 90, closeGraceSeconds: 10 }
+database: { path: data/legaltl.sqlite } # relative to the repo root; never holds documents
 rickrollUrl: https://www.youtube.com/watch?v=dQw4w9WgXcQ
 server: { host: 127.0.0.1, port: 8787 }

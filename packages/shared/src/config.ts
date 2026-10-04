@@ -89,6 +89,13 @@ export const appConfigSchema = z
         path: ['expireAfterSeconds'],
       })
       .prefault({}),
+    database: z
+      .strictObject({
+        // SQLite file for wiki pages, vocabulary, and the audit log; relative paths resolve from
+        // the repo root. Documents are never stored here (§8.4).
+        path: z.string().min(1).default('data/legaltl.sqlite'),
+      })
+      .prefault({}),
     rickrollUrl: z
       .url({ protocol: /^https?$/ })
       .default('https://www.youtube.com/watch?v=dQw4w9WgXcQ'),
