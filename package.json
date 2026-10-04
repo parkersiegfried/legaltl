@@ -15,7 +15,7 @@
     "format": "prettier --write .",
     "db:migrate": "node scripts/not-implemented.mjs db:migrate 2",
     "db:seed": "node scripts/not-implemented.mjs db:seed 2",
-    "smoke:models": "node scripts/not-implemented.mjs smoke:models 1"
+    "smoke:models": "pnpm --filter @legaltl/server smoke:models"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

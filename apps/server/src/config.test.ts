@@ -50,6 +50,7 @@ describe('loadConfig', () => {
     expect(config.providers.anthropic).toEqual({
       type: 'anthropic',
       apiKeyEnv: 'ANTHROPIC_API_KEY',
+      structuredOutput: 'json_schema',
     });
     expect(config.server).toEqual({ host: '127.0.0.1', port: 8787 });
     expect(config.ocr.enabled).toBe('auto');
@@ -68,6 +69,17 @@ providers:
     const config = loadConfig(path);
     expect(config.providers.deepseek).toMatchObject({ structuredOutput: 'json_object' });
     expect(config.providers.local).toMatchObject({ structuredOutput: 'tool' });
+  });
+
+  it('accepts structuredOutput: tool for an anthropic provider', () => {
+    const path = writeConfig(`
+models:
+  classifier: { provider: anthropic, model: claude-haiku-4-5, maxOutputTokens: 512 }
+  generator: { provider: anthropic, model: claude-haiku-4-5, maxOutputTokens: 4096 }
+providers:
+  anthropic: { type: anthropic, apiKeyEnv: ANTHROPIC_API_KEY, structuredOutput: tool }
+`);
+    expect(loadConfig(path).providers.anthropic).toMatchObject({ structuredOutput: 'tool' });
   });
 
   it('rejects a missing file', () => {
@@ -143,6 +155,14 @@ describe('parseConfig', () => {
       'openai-compatible provider without structuredOutput',
       (c) =>
         (c.providers = { anthropic: { type: 'openai-compatible', baseUrl: 'https://x.test' } }),
+      'providers.anthropic.structuredOutput',
+    ],
+    [
+      'anthropic provider with an unsupported structuredOutput mode',
+      (c) =>
+        (c.providers = {
+          anthropic: { type: 'anthropic', apiKeyEnv: 'K', structuredOutput: 'json_object' },
+        }),
       'providers.anthropic.structuredOutput',
     ],
     [

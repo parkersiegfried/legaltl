@@ -1,10 +1,9 @@
-import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { buildApp } from './app';
-import { loadConfig } from './config';
+import { DEFAULT_ENV_PATH, loadConfig } from './config';
 import { createLogger } from './logger';
 
-dotenv.config({ path: fileURLToPath(new URL('../../../.env', import.meta.url)), quiet: true });
+dotenv.config({ path: DEFAULT_ENV_PATH, quiet: true });
 
 const logger = createLogger({
   level: process.env.LOG_LEVEL,
