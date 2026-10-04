@@ -1,0 +1,14 @@
+models:
+  classifier: { provider: anthropic, model: claude-sonnet-5-5, maxOutputTokens: 512 }
+  generator: { provider: anthropic, model: claude-opus-5-5, maxOutputTokens: 4096 }
+providers:
+  anthropic: { type: anthropic, apiKeyEnv: ANTHROPIC_API_KEY }
+  # Example only — verify base URL, model id, and structured-output support before use:
+  # deepseek: { type: openai-compatible, baseUrl: https://api.deepseek.com, apiKeyEnv: DEEPSEEK_API_KEY, structuredOutput: json_object }
+classifier: { documentHeadChars: 8000 }
+generator: { excerptContextChars: 3000, maxDocumentTokens: 150000, chunkTokens: 20000 }
+uploads: { maxFileSizeMB: 100, maxPages: 400, docxWordsPerPageFallback: 500 }
+ocr: { enabled: auto } # auto | true | false
+session: { heartbeatSeconds: 30, expireAfterSeconds: 90, closeGraceSeconds: 10 }
+rickrollUrl: https://www.youtube.com/watch?v=dQw4w9WgXcQ
+server: { host: 127.0.0.1, port: 8787 }

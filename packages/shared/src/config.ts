@@ -1,0 +1,109 @@
+import { z } from 'zod';
+
+export const STRUCTURED_OUTPUT_MODES = ['json_schema', 'json_object', 'tool'] as const;
+
+const envVarName = z
+  .string()
+  .regex(/^[A-Z_][A-Z0-9_]*$/, 'must be an environment variable name, e.g. ANTHROPIC_API_KEY');
+
+const positiveInt = z.int().positive();
+
+const anthropicProviderSchema = z.strictObject({
+  type: z.literal('anthropic'),
+  apiKeyEnv: envVarName,
+});
+
+const openAiCompatibleProviderSchema = z.strictObject({
+  type: z.literal('openai-compatible'),
+  baseUrl: z.url({ protocol: /^https?$/ }),
+  // Optional because local servers (vLLM, Ollama) often need no key.
+  apiKeyEnv: envVarName.optional(),
+  structuredOutput: z.enum(STRUCTURED_OUTPUT_MODES),
+});
+
+const mockProviderSchema = z.strictObject({
+  type: z.literal('mock'),
+});
+
+export const providerConfigSchema = z.discriminatedUnion('type', [
+  anthropicProviderSchema,
+  openAiCompatibleProviderSchema,
+  mockProviderSchema,
+]);
+export type ProviderConfig = z.infer<typeof providerConfigSchema>;
+
+export const modelRoleConfigSchema = z.strictObject({
+  provider: z.string().min(1),
+  model: z.string().min(1),
+  maxOutputTokens: positiveInt,
+});
+export type ModelRoleConfig = z.infer<typeof modelRoleConfigSchema>;
+
+/** Validated shape of config/app.yaml (CLAUDE.md §6.2). Section defaults match §6.2. */
+export const appConfigSchema = z
+  .strictObject({
+    models: z.strictObject({
+      classifier: modelRoleConfigSchema,
+      generator: modelRoleConfigSchema,
+    }),
+    providers: z.record(z.string().min(1), providerConfigSchema),
+    classifier: z
+      .strictObject({
+        documentHeadChars: positiveInt.default(8000),
+      })
+      .prefault({}),
+    generator: z
+      .strictObject({
+        excerptContextChars: z.int().nonnegative().default(3000),
+        maxDocumentTokens: positiveInt.default(150000),
+        chunkTokens: positiveInt.default(20000),
+      })
+      .prefault({}),
+    uploads: z
+      .strictObject({
+        maxFileSizeMB: z.number().positive().default(100),
+        maxPages: positiveInt.default(400),
+        docxWordsPerPageFallback: positiveInt.default(500),
+      })
+      .prefault({}),
+    ocr: z
+      .strictObject({
+        enabled: z.union([z.literal('auto'), z.boolean()]).default('auto'),
+      })
+      .prefault({}),
+    session: z
+      .strictObject({
+        heartbeatSeconds: positiveInt.default(30),
+        expireAfterSeconds: positiveInt.default(90),
+        closeGraceSeconds: z.int().nonnegative().default(10),
+      })
+      .refine((s) => s.expireAfterSeconds > s.heartbeatSeconds, {
+        message: 'expireAfterSeconds must be greater than heartbeatSeconds',
+        path: ['expireAfterSeconds'],
+      })
+      .prefault({}),
+    rickrollUrl: z
+      .url({ protocol: /^https?$/ })
+      .default('https://www.youtube.com/watch?v=dQw4w9WgXcQ'),
+    server: z
+      .strictObject({
+        // §11: the server binds to 127.0.0.1 only.
+        host: z.literal('127.0.0.1').default('127.0.0.1'),
+        port: z.int().min(1).max(65535).default(8787),
+      })
+      .prefault({}),
+  })
+  .superRefine((config, ctx) => {
+    for (const role of ['classifier', 'generator'] as const) {
+      const { provider } = config.models[role];
+      if (!Object.hasOwn(config.providers, provider)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `provider "${provider}" is not defined under providers`,
+          path: ['models', role, 'provider'],
+        });
+      }
+    }
+  });
+
+export type AppConfig = z.infer<typeof appConfigSchema>;
