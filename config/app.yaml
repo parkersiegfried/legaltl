@@ -12,6 +12,7 @@ providers:
   # Example only — verify base URL, model id, and structured-output support before use:
   # deepseek: { type: openai-compatible, baseUrl: https://api.deepseek.com, apiKeyEnv: DEEPSEEK_API_KEY, structuredOutput: json_object }
 classifier: { documentHeadChars: 8000 }
+query: { maxTextChars: 20000 } # longest question or highlighted excerpt
 generator: { excerptContextChars: 3000, maxDocumentTokens: 150000, chunkTokens: 20000 }
 uploads: { maxFileSizeMB: 100, maxPages: 400, docxWordsPerPageFallback: 500 }
 ocr: { enabled: auto } # auto | true | false

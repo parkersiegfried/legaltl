@@ -13,6 +13,9 @@ export const ERROR_CODES = [
   'SESSION_NOT_FOUND',
   'CLASSIFIER_INVALID_OUTPUT',
   'MODEL_PROVIDER_ERROR',
+  'QUERY_TOO_LONG',
+  'GENERATOR_REFUSED',
+  'GENERATOR_OUTPUT_TRUNCATED',
 ] as const;
 
 export const errorCodeSchema = z.enum(ERROR_CODES);
@@ -76,3 +79,74 @@ export const pageSlugSchema = z
   .string()
   .max(200)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'must be lowercase words joined by hyphens');
+
+// --- Classifier (§5.2) ---
+
+/** Longest `reason` the classifier may return. */
+export const CLASSIFIER_REASON_MAX_CHARS = 200;
+
+/**
+ * Classifier output (§5.2). Tags are plain strings here: tags that are malformed or not in the
+ * vocabulary are dropped in code with a warning, not treated as invalid output.
+ */
+export const classifierOutputSchema = z.strictObject({
+  intent: intentSchema,
+  tags: z.array(z.string()).describe('Vocabulary tags that apply, as dimensionKey:tagKey'),
+  reason: z
+    .string()
+    .max(CLASSIFIER_REASON_MAX_CHARS)
+    .describe('Why this intent and these tags; for logs only, never shown to users'),
+});
+export type ClassifierOutput = z.infer<typeof classifierOutputSchema>;
+
+// --- POST /api/query (§5.7) ---
+
+export const sessionIdSchema = z.string().min(1).max(128);
+
+/**
+ * Body of POST /api/query. The maximum `text` length is `query.maxTextChars` in config, checked by
+ * the server (QUERY_TOO_LONG).
+ */
+export const queryRequestSchema = z.strictObject({
+  sessionId: sessionIdSchema.optional(),
+  source: querySourceSchema,
+  text: z.string().refine((t) => t.trim().length > 0, 'must not be empty'),
+});
+export type QueryRequest = z.infer<typeof queryRequestSchema>;
+
+export const QUERY_ACTIONS = ['wiki', 'generated', 'redirect_message', 'rickroll'] as const;
+export type QueryAction = (typeof QUERY_ACTIONS)[number];
+
+/**
+ * 200 response of POST /api/query. Exactly one payload field is present, chosen by `action`.
+ * `markdown` already starts with the disclaimer (`WIKI_DISCLAIMER` or `DISCLAIMER`), inserted by
+ * code; render it as is.
+ */
+export const queryResponseSchema = z.discriminatedUnion('action', [
+  z.strictObject({
+    requestId: z.string(),
+    action: z.literal('wiki'),
+    wiki: z.strictObject({
+      slug: z.string(),
+      title: z.string(),
+      sectionAnchor: z.string().nullable(),
+      markdown: z.string(),
+    }),
+  }),
+  z.strictObject({
+    requestId: z.string(),
+    action: z.literal('generated'),
+    generated: z.strictObject({ markdown: z.string(), auditId: z.int() }),
+  }),
+  z.strictObject({
+    requestId: z.string(),
+    action: z.literal('redirect_message'),
+    message: z.string(),
+  }),
+  z.strictObject({
+    requestId: z.string(),
+    action: z.literal('rickroll'),
+    url: z.string(),
+  }),
+]);
+export type QueryResponse = z.infer<typeof queryResponseSchema>;

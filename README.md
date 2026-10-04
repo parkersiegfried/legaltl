@@ -31,3 +31,25 @@ The SQLite database (`database.path`, default `data/legaltl.sqlite`) holds the t
 pages, and the audit log. It never holds uploaded documents. `pnpm db:seed` is safe to re-run: it
 only adds missing sample rows and never changes existing ones. The sample pages are placeholders,
 not legal content; delete them before real use.
+
+## Query pipeline
+
+`POST /api/query` takes `{ sessionId?, source: "chat" | "highlight", text }`. The classifier labels
+the query; code then serves a published wiki page, generates an explanation (audited), posts a
+redirect message, or returns the rickroll URL. Queries longer than `query.maxTextChars` (default
+20,000) are rejected with `QUERY_TOO_LONG`.
+
+What the generator sees depends on the request:
+
+| Request                  | Contract text sent to the generator                                              |
+| ------------------------ | -------------------------------------------------------------------------------- |
+| Highlight, `clause`      | The excerpt plus `generator.excerptContextChars` on each side                    |
+| Chat, `clause`           | Only the sections the question names ("section 5", "the indemnification clause") |
+| `general`                | The full text, or chunk summaries over `generator.maxDocumentTokens`             |
+| No document, or no match | None: the question alone                                                         |
+
+Chat clause questions are matched to sections by code, not a model: numbered references
+("section 5.1", "Article IV") first, then heading words. If the generator declines or its answer is
+cut off at `maxOutputTokens`, the user gets `GENERATOR_REFUSED` or `GENERATOR_OUTPUT_TRUNCATED` and
+nothing is audited. Prompts are versioned files in `apps/server/src/prompts/`; the versions used are
+logged and stored with each audit record.

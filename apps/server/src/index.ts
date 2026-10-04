@@ -1,7 +1,10 @@
 import dotenv from 'dotenv';
 import { buildApp } from './app';
-import { DEFAULT_ENV_PATH, loadConfig } from './config';
+import { DEFAULT_ENV_PATH, loadConfig, resolveDatabasePath } from './config';
+import { closeDatabase, openDatabase } from './db/client';
+import { runMigrations } from './db/migrate';
 import { createLogger } from './logger';
+import { createModelProviders } from './models/factory';
 
 dotenv.config({ path: DEFAULT_ENV_PATH, quiet: true });
 
@@ -12,12 +15,15 @@ const logger = createLogger({
 
 try {
   const config = loadConfig();
-  const app = buildApp({ config, logger });
+  const providers = createModelProviders(config);
+  const db = openDatabase(resolveDatabasePath(config));
+  runMigrations(db);
+  const app = buildApp({ config, logger, db, providers });
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.once(signal, () => {
       logger.info({ signal }, 'shutting down');
-      void app.close();
+      void app.close().finally(() => closeDatabase(db));
     });
   }
 

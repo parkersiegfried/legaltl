@@ -1,5 +1,5 @@
 import { parseSections, type MatchablePage } from '@legaltl/shared';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { Logger } from '../logger';
 import type { Db } from './client';
 import { dimensions, pages, pageTags, sectionTags, tags } from './schema';
@@ -80,4 +80,19 @@ export function loadMatchablePages(db: Db, log?: Pick<Logger, 'warn'>): Matchabl
       sections,
     };
   });
+}
+
+export interface PublishedPage {
+  slug: string;
+  title: string;
+  bodyMd: string;
+}
+
+/** A published page by slug, or undefined when it doesn't exist or is a draft. */
+export function loadPublishedPage(db: Db, slug: string): PublishedPage | undefined {
+  return db
+    .select({ slug: pages.slug, title: pages.title, bodyMd: pages.bodyMd })
+    .from(pages)
+    .where(and(eq(pages.slug, slug), eq(pages.status, 'published')))
+    .get();
 }

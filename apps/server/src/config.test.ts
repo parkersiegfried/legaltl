@@ -114,6 +114,7 @@ describe('parseConfig', () => {
   it('applies §6.2 defaults to omitted sections', () => {
     const config = parseConfig(minimal());
     expect(config.classifier).toEqual({ documentHeadChars: 8000 });
+    expect(config.query).toEqual({ maxTextChars: 20000 });
     expect(config.generator).toEqual({
       excerptContextChars: 3000,
       maxDocumentTokens: 150000,
