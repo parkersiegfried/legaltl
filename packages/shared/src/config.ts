@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
 export const STRUCTURED_OUTPUT_MODES = ['json_schema', 'json_object', 'tool'] as const;
+/**
+ * Anthropic structured-output modes. `json_schema` uses native structured outputs
+ * (`output_config.format`); `tool` forces a tool call. Current models (e.g. claude-sonnet-5-5,
+ * claude-opus-5-5) reject forced tool calls, so `json_schema` is the default.
+ */
+export const ANTHROPIC_STRUCTURED_OUTPUT_MODES = ['json_schema', 'tool'] as const;
 
 const envVarName = z
   .string()
@@ -11,6 +17,7 @@ const positiveInt = z.int().positive();
 const anthropicProviderSchema = z.strictObject({
   type: z.literal('anthropic'),
   apiKeyEnv: envVarName,
+  structuredOutput: z.enum(ANTHROPIC_STRUCTURED_OUTPUT_MODES).default('json_schema'),
 });
 
 const openAiCompatibleProviderSchema = z.strictObject({

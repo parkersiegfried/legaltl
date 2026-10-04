@@ -49,6 +49,19 @@ export class NotFoundError extends AppError {
   }
 }
 
+/** A model provider call failed (network, auth, rate limit, bad request, ...). */
+export class ModelProviderError extends AppError {
+  constructor(message: string, options?: ErrorOptions) {
+    super('MODEL_PROVIDER_ERROR', message, options);
+  }
+}
+
+/**
+ * A model kept returning output that failed schema validation. The caller picks the code
+ * (e.g. CLASSIFIER_INVALID_OUTPUT) because the meaning depends on which model role failed.
+ */
+export class InvalidModelOutputError extends AppError {}
+
 export interface HttpErrorResponse {
   statusCode: number;
   body: ApiError;

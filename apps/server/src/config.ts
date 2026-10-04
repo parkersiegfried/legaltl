@@ -9,6 +9,9 @@ export const DEFAULT_CONFIG_PATH = fileURLToPath(
   new URL('../../../config/app.yaml', import.meta.url),
 );
 
+/** Repo-root .env holding secrets (API keys, ADMIN_PASSWORD, COOKIE_SECRET). Never committed. */
+export const DEFAULT_ENV_PATH = fileURLToPath(new URL('../../../.env', import.meta.url));
+
 /** Validate an already-parsed config object. Throws ConfigError (CONFIG_INVALID). */
 export function parseConfig(raw: unknown, source = 'config'): AppConfig {
   const result = appConfigSchema.safeParse(raw);
