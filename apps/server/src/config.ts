@@ -1,0 +1,41 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { appConfigSchema, type AppConfig } from '@legaltl/shared';
+import { parse as parseYaml } from 'yaml';
+import { z } from 'zod';
+import { ConfigError } from './errors';
+
+export const DEFAULT_CONFIG_PATH = fileURLToPath(
+  new URL('../../../config/app.yaml', import.meta.url),
+);
+
+/** Validate an already-parsed config object. Throws ConfigError (CONFIG_INVALID). */
+export function parseConfig(raw: unknown, source = 'config'): AppConfig {
+  const result = appConfigSchema.safeParse(raw);
+  if (!result.success) {
+    throw new ConfigError(`Invalid config in ${source}:\n${z.prettifyError(result.error)}`, {
+      cause: result.error,
+    });
+  }
+  return result.data;
+}
+
+/** Read, parse, and validate config/app.yaml. Throws ConfigError (CONFIG_INVALID) on any problem. */
+export function loadConfig(path: string = DEFAULT_CONFIG_PATH): AppConfig {
+  let text: string;
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch (err) {
+    throw new ConfigError(`Cannot read config file ${path}`, { cause: err });
+  }
+
+  let raw: unknown;
+  try {
+    raw = parseYaml(text);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new ConfigError(`Config file ${path} is not valid YAML: ${detail}`, { cause: err });
+  }
+
+  return parseConfig(raw, path);
+}
