@@ -3,8 +3,10 @@ import { apiErrorSchema, healthResponseSchema } from '@legaltl/shared';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from './app';
 import { parseConfig } from './config';
+import { openDatabase } from './db/client';
 import { AppError } from './errors';
 import { createLogger } from './logger';
+import { MockProvider } from './models/mock';
 
 const config = parseConfig({
   models: {
@@ -24,7 +26,12 @@ function setup() {
       callback();
     },
   });
-  const app = buildApp({ config, logger: createLogger({ level: 'debug', destination }) });
+  const app = buildApp({
+    config,
+    logger: createLogger({ level: 'debug', destination }),
+    db: openDatabase(':memory:'),
+    providers: { classifier: new MockProvider(), generator: new MockProvider() },
+  });
   return { app, lines };
 }
 

@@ -74,6 +74,13 @@ export const appConfigSchema = z
         documentHeadChars: positiveInt.default(8000),
       })
       .prefault({}),
+    query: z
+      .strictObject({
+        // Longest typed question or highlighted excerpt accepted by POST /api/query; longer ones
+        // are rejected with QUERY_TOO_LONG.
+        maxTextChars: positiveInt.default(20000),
+      })
+      .prefault({}),
     generator: z
       .strictObject({
         excerptContextChars: z.int().nonnegative().default(3000),

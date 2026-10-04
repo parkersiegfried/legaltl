@@ -1,9 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { AppConfig } from '@legaltl/shared';
 import { fastify, LogController } from 'fastify';
+import type { Db } from './db/client';
 import { NotFoundError, toHttpError } from './errors';
 import type { Logger } from './logger';
+import type { ModelRole } from './models/factory';
+import type { ModelProvider } from './models/provider';
+import { NO_SESSIONS, type SessionDocuments } from './pipeline/query';
 import { healthRoutes } from './routes/health';
+import { queryRoutes } from './routes/query';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -14,9 +19,14 @@ declare module 'fastify' {
 export interface BuildAppOptions {
   config: AppConfig;
   logger: Logger;
+  /** Migrated database; the caller owns it and closes it after the app. */
+  db: Db;
+  providers: Record<ModelRole, ModelProvider>;
+  /** Session documents for queries. Defaults to none until the session store exists. */
+  sessions?: SessionDocuments;
 }
 
-export function buildApp({ config, logger }: BuildAppOptions) {
+export function buildApp({ config, logger, db, providers, sessions }: BuildAppOptions) {
   const app = fastify({
     loggerInstance: logger,
     genReqId: () => randomUUID(),
@@ -44,6 +54,10 @@ export function buildApp({ config, logger }: BuildAppOptions) {
   });
 
   void app.register(healthRoutes, { prefix: '/api' });
+  void app.register(queryRoutes, {
+    prefix: '/api',
+    deps: { config, db, providers, sessions: sessions ?? NO_SESSIONS },
+  });
 
   return app;
 }

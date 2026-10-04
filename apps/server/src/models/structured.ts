@@ -103,7 +103,7 @@ export interface CompleteStructuredOptions<T extends z.ZodType> {
   schema: T;
   /** Code of the error thrown when the retry also fails, e.g. CLASSIFIER_INVALID_OUTPUT. */
   errorCode: ErrorCode;
-  log?: Logger;
+  log?: Pick<Logger, 'warn'>;
 }
 
 export interface StructuredResult<T> {
