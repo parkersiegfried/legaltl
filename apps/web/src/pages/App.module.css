@@ -1,6 +1,9 @@
-.shell {
-  font-family: system-ui, sans-serif;
-  max-width: 40rem;
-  margin: 4rem auto;
-  padding: 0 1rem;
+.layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 22rem) minmax(0, 1fr) minmax(300px, 26rem);
+  height: 100vh;
+}
+
+.sidebarCollapsed {
+  grid-template-columns: minmax(260px, 22rem) minmax(0, 1fr) 2.5rem;
 }

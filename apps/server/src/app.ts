@@ -11,6 +11,7 @@ import type { SessionDocuments } from './pipeline/query';
 import { healthRoutes } from './routes/health';
 import { queryRoutes } from './routes/query';
 import { sessionRoutes } from './routes/session';
+import { wikiRoutes } from './routes/wiki';
 import { SessionStore } from './session/store';
 
 declare module 'fastify' {
@@ -72,6 +73,7 @@ export function buildApp({
 
   void app.register(healthRoutes, { prefix: '/api' });
   void app.register(sessionRoutes, { prefix: '/api', config, store, ocr });
+  void app.register(wikiRoutes, { prefix: '/api', db });
   void app.register(queryRoutes, {
     prefix: '/api',
     deps: { config, db, providers, sessions },

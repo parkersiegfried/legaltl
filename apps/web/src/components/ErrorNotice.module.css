@@ -1,0 +1,17 @@
+.error {
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid #c53030;
+  background: #fff5f5;
+  color: #742a2a;
+}
+
+.message {
+  margin: 0;
+}
+
+.meta {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  color: #9b2c2c;
+  word-break: break-all;
+}

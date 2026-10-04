@@ -154,9 +154,19 @@ export type QueryResponse = z.infer<typeof queryResponseSchema>;
 
 // --- Sessions and documents (§8) ---
 
-/** POST /api/session response. The ID is 128 random bits as 32 hex characters. */
-export const createSessionResponseSchema = z.strictObject({ sessionId: z.string() });
+/**
+ * POST /api/session response. The ID is 128 random bits as 32 hex characters. The client sends a
+ * heartbeat every `heartbeatSeconds` (config `session.heartbeatSeconds`).
+ */
+export const createSessionResponseSchema = z.strictObject({
+  sessionId: z.string(),
+  heartbeatSeconds: z.int().positive(),
+});
 export type CreateSessionResponse = z.infer<typeof createSessionResponseSchema>;
+
+/** POST /api/session/heartbeat response, so a reloaded page can resume the heartbeat. */
+export const heartbeatResponseSchema = z.strictObject({ heartbeatSeconds: z.int().positive() });
+export type HeartbeatResponse = z.infer<typeof heartbeatResponseSchema>;
 
 /** Body of POST /api/session/heartbeat and POST /api/session/close. */
 export const sessionRefSchema = z.strictObject({ sessionId: sessionIdSchema });
@@ -202,3 +212,39 @@ export const uploadResponseSchema = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('ready'), document: documentInfoSchema }),
 ]);
 export type UploadResponse = z.infer<typeof uploadResponseSchema>;
+
+// --- Public wiki (§9) ---
+
+export const wikiPageSummarySchema = z.strictObject({ slug: z.string(), title: z.string() });
+export type WikiPageSummary = z.infer<typeof wikiPageSummarySchema>;
+
+/**
+ * GET /api/wiki: published pages grouped by dimension, then tag (page tags only). A page appears
+ * under each of its tags; pages with no page tags are listed in `untagged`. Tags and dimensions
+ * with no published pages are left out. Everything is sorted by label, then title.
+ */
+export const wikiIndexResponseSchema = z.strictObject({
+  dimensions: z.array(
+    z.strictObject({
+      key: z.string(),
+      label: z.string(),
+      tags: z.array(
+        z.strictObject({
+          key: z.string(),
+          label: z.string(),
+          pages: z.array(wikiPageSummarySchema),
+        }),
+      ),
+    }),
+  ),
+  untagged: z.array(wikiPageSummarySchema),
+});
+export type WikiIndexResponse = z.infer<typeof wikiIndexResponseSchema>;
+
+/** GET /api/wiki/:slug. `markdown` already starts with `WIKI_DISCLAIMER`; render it as is. */
+export const wikiPageResponseSchema = z.strictObject({
+  slug: z.string(),
+  title: z.string(),
+  markdown: z.string(),
+});
+export type WikiPageResponse = z.infer<typeof wikiPageResponseSchema>;

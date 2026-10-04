@@ -4,6 +4,7 @@ import {
   type AppConfig,
   sessionRefSchema,
   type CreateSessionResponse,
+  type HeartbeatResponse,
   type DocumentKind,
   type SessionStatusResponse,
   type UploadResponse,
@@ -69,13 +70,13 @@ export const sessionRoutes: FastifyPluginAsync<SessionRoutesOptions> = async (
 
   app.post('/session', async (_request, reply): Promise<CreateSessionResponse> => {
     void reply.status(201);
-    return { sessionId: store.create() };
+    return { sessionId: store.create(), heartbeatSeconds: config.session.heartbeatSeconds };
   });
 
-  app.post('/session/heartbeat', async (request, reply) => {
+  app.post('/session/heartbeat', async (request): Promise<HeartbeatResponse> => {
     const { sessionId } = parseSessionRef(request.body);
     if (!store.heartbeat(sessionId)) throw sessionNotFound();
-    return reply.status(204).send();
+    return { heartbeatSeconds: config.session.heartbeatSeconds };
   });
 
   // Idempotent: closing an unknown or already-purged session is not an error.

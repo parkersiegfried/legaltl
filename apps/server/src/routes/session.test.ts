@@ -97,7 +97,8 @@ describe('session routes', () => {
       url: '/api/session/heartbeat',
       payload: { sessionId },
     });
-    expect(ok.statusCode).toBe(204);
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toEqual({ heartbeatSeconds: 30 });
     const missing = await app.inject({
       method: 'POST',
       url: '/api/session/heartbeat',

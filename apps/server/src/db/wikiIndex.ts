@@ -1,4 +1,9 @@
-import { parseSections, type MatchablePage } from '@legaltl/shared';
+import {
+  parseSections,
+  type MatchablePage,
+  type WikiIndexResponse,
+  type WikiPageSummary,
+} from '@legaltl/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Logger } from '../logger';
 import type { Db } from './client';
@@ -95,4 +100,65 @@ export function loadPublishedPage(db: Db, slug: string): PublishedPage | undefin
     .from(pages)
     .where(and(eq(pages.slug, slug), eq(pages.status, 'published')))
     .get();
+}
+
+/**
+ * The public wiki index (§9): published pages grouped by dimension, then tag, using page tags.
+ * Pages with no page tags go in `untagged`. Sorted by label, then title.
+ */
+export function loadWikiIndex(db: Db): WikiIndexResponse {
+  const pageRows = db
+    .select({ id: pages.id, slug: pages.slug, title: pages.title })
+    .from(pages)
+    .where(eq(pages.status, 'published'))
+    .all();
+  const linkRows = db
+    .select({
+      pageId: pageTags.pageId,
+      dimensionKey: dimensions.key,
+      dimensionLabel: dimensions.label,
+      tagKey: tags.key,
+      tagLabel: tags.label,
+    })
+    .from(pageTags)
+    .innerJoin(pages, eq(pageTags.pageId, pages.id))
+    .innerJoin(tags, eq(pageTags.tagId, tags.id))
+    .innerJoin(dimensions, eq(tags.dimensionId, dimensions.id))
+    .where(eq(pages.status, 'published'))
+    .all();
+
+  const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label);
+  const byTitle = (a: WikiPageSummary, b: WikiPageSummary) => a.title.localeCompare(b.title);
+  const summary = new Map(pageRows.map((p) => [p.id, { slug: p.slug, title: p.title }]));
+
+  const dims = new Map<string, WikiIndexResponse['dimensions'][number]>();
+  for (const row of linkRows) {
+    const page = summary.get(row.pageId);
+    if (!page) continue;
+    let dim = dims.get(row.dimensionKey);
+    if (!dim) {
+      dim = { key: row.dimensionKey, label: row.dimensionLabel, tags: [] };
+      dims.set(row.dimensionKey, dim);
+    }
+    let tag = dim.tags.find((t) => t.key === row.tagKey);
+    if (!tag) {
+      tag = { key: row.tagKey, label: row.tagLabel, pages: [] };
+      dim.tags.push(tag);
+    }
+    tag.pages.push(page);
+  }
+
+  const tagged = new Set(linkRows.map((r) => r.pageId));
+  const dimensionsOut = [...dims.values()].sort(byLabel);
+  for (const dim of dimensionsOut) {
+    dim.tags.sort(byLabel);
+    for (const tag of dim.tags) tag.pages.sort(byTitle);
+  }
+  return {
+    dimensions: dimensionsOut,
+    untagged: pageRows
+      .filter((p) => !tagged.has(p.id))
+      .map((p) => ({ slug: p.slug, title: p.title }))
+      .sort(byTitle),
+  };
 }

@@ -1,0 +1,84 @@
+import { useCallback, useEffect, useState, type RefObject } from 'react';
+import { normalizeExcerpt } from '../lib/selection';
+import styles from './SelectionPopover.module.css';
+
+export interface SelectionPopoverProps {
+  /** Only selections inside this element count. */
+  containerRef: RefObject<HTMLElement | null>;
+  disabled: boolean;
+  onExplain: (excerpt: string) => void;
+}
+
+interface Anchor {
+  top: number;
+  left: number;
+  excerpt: string;
+}
+
+const BUTTON_SIZE = 32;
+
+/** The excerpt and viewport position for the current selection, if it is inside `container`. */
+function readSelection(container: HTMLElement | null): Anchor | null {
+  const selection = document.getSelection();
+  if (!container || !selection || selection.isCollapsed || selection.rangeCount === 0) return null;
+  const range = selection.getRangeAt(0);
+  if (!container.contains(range.commonAncestorContainer)) return null;
+  const excerpt = normalizeExcerpt(selection.toString());
+  if (!excerpt) return null;
+  const rects = [...range.getClientRects()].filter((r) => r.width > 0 || r.height > 0);
+  const last = rects.at(-1) ?? range.getBoundingClientRect();
+  const bounds = container.getBoundingClientRect();
+  // Just after the end of the selection, kept inside the viewer.
+  const top = Math.min(Math.max(last.bottom + 4, bounds.top), bounds.bottom - BUTTON_SIZE);
+  const left = Math.min(Math.max(last.right + 4, bounds.left), bounds.right - BUTTON_SIZE - 8);
+  return { top, left, excerpt };
+}
+
+/** A check-mark button next to the user's selection in the viewer (§3.2). */
+export function SelectionPopover({ containerRef, disabled, onExplain }: SelectionPopoverProps) {
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
+
+  const update = useCallback(() => setAnchor(readSelection(containerRef.current)), [containerRef]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    // Show once the selection is finished (mouse or keyboard); hide as soon as it collapses.
+    const onSelectionChange = () => {
+      const selection = document.getSelection();
+      if (!selection || selection.isCollapsed) setAnchor(null);
+    };
+    document.addEventListener('selectionchange', onSelectionChange);
+    document.addEventListener('mouseup', update);
+    document.addEventListener('keyup', update);
+    container?.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return () => {
+      document.removeEventListener('selectionchange', onSelectionChange);
+      document.removeEventListener('mouseup', update);
+      document.removeEventListener('keyup', update);
+      container?.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [containerRef, update]);
+
+  if (!anchor) return null;
+  return (
+    <button
+      type="button"
+      className={styles.check}
+      style={{ top: anchor.top, left: anchor.left }}
+      disabled={disabled}
+      title="Explain the selected text"
+      aria-label="Explain the selected text"
+      // Keep the selection while clicking.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => {
+        onExplain(anchor.excerpt);
+        document.getSelection()?.removeAllRanges();
+        setAnchor(null);
+      }}
+    >
+      ✓
+    </button>
+  );
+}
