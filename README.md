@@ -90,8 +90,8 @@ real `ANTHROPIC_API_KEY` in `.env`. Tick each item:
       section.
 - [ ] ✓ on a clause with no wiki page shows a generated explanation in the sidebar, starting with
       `[DISCLAIMER]`.
-- [ ] ✓ on text asking for advice (e.g. a sentence you add: "Should I sign this?") posts the
-      highlighted quote and `[LEGAL_ADVICE_REDIRECT_MESSAGE]` in the chat.
+- [ ] ✓ on text asking for advice (e.g. a sentence you add: "Should I sign this?") posts
+      `[LEGAL_ADVICE_REDIRECT_MESSAGE]` in the chat on its own, with no quote of the selection.
 
 **Chat**
 

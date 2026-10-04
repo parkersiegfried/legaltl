@@ -158,12 +158,9 @@ export function App() {
           setSidebar(targets.sidebar);
           setSidebarOpen(true);
         }
-        if (targets.chat) {
-          if (source === 'highlight') post({ kind: 'highlight', excerpt: text }, targets.chat);
-          else post(targets.chat);
-        }
+        // Redirect messages and errors stand alone, even for highlights (no quote of the excerpt).
+        if (targets.chat) post(targets.chat);
       } catch (err) {
-        if (source === 'highlight') post({ kind: 'highlight', excerpt: text });
         postError(err);
       } finally {
         setPending(false);

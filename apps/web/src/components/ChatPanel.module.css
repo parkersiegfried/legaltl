@@ -51,13 +51,6 @@
   white-space: pre-wrap;
 }
 
-.quote {
-  margin: 0;
-  background: #e2e8f0;
-  color: #2d3748;
-  font-style: italic;
-}
-
 .reply {
   align-self: stretch;
   background: #fff;

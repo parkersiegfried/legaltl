@@ -9,8 +9,6 @@ import { WikiRenderer } from './WikiRenderer';
 export type ChatEntry = { id: number } & (
   | ResultChatEntry
   | { kind: 'user'; text: string }
-  /** Shown before a chat-bound result of a highlight query, so it has context. */
-  | { kind: 'highlight'; excerpt: string }
   | { kind: 'status'; text: string }
   | { kind: 'error'; error: UiError }
 );
@@ -22,22 +20,10 @@ export interface ChatPanelProps {
   onFiles: (files: File[]) => void;
 }
 
-const QUOTE_CHARS = 200;
-
 function Entry({ entry }: { entry: ChatEntry }) {
   switch (entry.kind) {
     case 'user':
       return <div className={`${styles.bubble} ${styles.user}`}>{entry.text}</div>;
-    case 'highlight':
-      return (
-        <blockquote className={`${styles.bubble} ${styles.user} ${styles.quote}`}>
-          Highlighted: “
-          {entry.excerpt.length > QUOTE_CHARS
-            ? `${entry.excerpt.slice(0, QUOTE_CHARS)}…`
-            : entry.excerpt}
-          ”
-        </blockquote>
-      );
     case 'note':
     case 'status':
       return <div className={styles.note}>{entry.text}</div>;
