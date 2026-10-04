@@ -13,8 +13,9 @@
     "test": "vitest run",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
     "format": "prettier --write .",
-    "db:migrate": "node scripts/not-implemented.mjs db:migrate 2",
-    "db:seed": "node scripts/not-implemented.mjs db:seed 2",
+    "db:generate": "pnpm --filter @legaltl/server db:generate",
+    "db:migrate": "pnpm --filter @legaltl/server db:migrate",
+    "db:seed": "pnpm --filter @legaltl/server db:seed",
     "smoke:models": "pnpm --filter @legaltl/server smoke:models"
   },
   "devDependencies": {

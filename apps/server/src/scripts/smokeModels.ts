@@ -25,7 +25,8 @@ const smokeClassifierSchema = z.strictObject({
 function report(label: string, response: CompletionResult): void {
   const { usage } = response;
   console.log(
-    `  ${label}: model=${response.model} stop=${response.stopReason} ` +
+    `  ${label}: model=${response.model}${response.servedByFallback ? ' (refusal fallback)' : ''} ` +
+      `stop=${response.stopReason} ` +
       `input=${usage.inputTokens} output=${usage.outputTokens} cacheRead=${usage.cacheReadTokens}`,
   );
 }
@@ -36,7 +37,9 @@ async function main(): Promise<void> {
   const log = createLogger({ level: 'warn', pretty: true });
   const { classifier, generator } = config.models;
 
-  console.log(`Classifier: ${classifier.provider} / ${classifier.model}`);
+  console.log(
+    `Classifier: ${classifier.provider} / ${classifier.model} (effort: ${classifier.effort ?? 'model default'})`,
+  );
   const classified = await completeStructured({
     provider: providers.classifier,
     request: {
@@ -57,7 +60,9 @@ async function main(): Promise<void> {
   classified.responses.forEach((r, i) => report(`call ${i + 1}`, r));
   console.log(`  output: ${JSON.stringify(classified.value)}\n`);
 
-  console.log(`Generator: ${generator.provider} / ${generator.model}`);
+  console.log(
+    `Generator: ${generator.provider} / ${generator.model} (effort: ${generator.effort ?? 'model default'})`,
+  );
   const generated = await providers.generator.complete({
     system:
       'Explain contract language in plain English, for education only. Do not advise the reader ' +

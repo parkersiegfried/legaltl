@@ -2,3 +2,4 @@ pnpm-lock.yaml
 CLAUDE.md
 coverage
 dist
+apps/server/drizzle

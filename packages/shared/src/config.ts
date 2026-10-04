@@ -8,6 +8,13 @@ export const STRUCTURED_OUTPUT_MODES = ['json_schema', 'json_object', 'tool'] as
  */
 export const ANTHROPIC_STRUCTURED_OUTPUT_MODES = ['json_schema', 'tool'] as const;
 
+/**
+ * How much a reasoning model thinks before answering. Sent as `output_config.effort` (Anthropic)
+ * or `reasoning_effort` (OpenAI-compatible). Thinking counts toward `maxOutputTokens`.
+ */
+export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type Effort = (typeof EFFORT_LEVELS)[number];
+
 const envVarName = z
   .string()
   .regex(/^[A-Z_][A-Z0-9_]*$/, 'must be an environment variable name, e.g. ANTHROPIC_API_KEY');
@@ -18,6 +25,12 @@ const anthropicProviderSchema = z.strictObject({
   type: z.literal('anthropic'),
   apiKeyEnv: envVarName,
   structuredOutput: z.enum(ANTHROPIC_STRUCTURED_OUTPUT_MODES).default('json_schema'),
+  /**
+   * When the model declines a request for policy reasons, have the API re-run it on Anthropic's
+   * recommended fallback model (server-side `fallbacks: "default"`). Results then report the
+   * fallback model. Claude API only, and only for models that support it.
+   */
+  refusalFallback: z.boolean().default(false),
 });
 
 const openAiCompatibleProviderSchema = z.strictObject({
@@ -43,6 +56,8 @@ export const modelRoleConfigSchema = z.strictObject({
   provider: z.string().min(1),
   model: z.string().min(1),
   maxOutputTokens: positiveInt,
+  /** Omit to use the model's own default (e.g. medium on claude-opus-5-5, high on claude-sonnet-5-5). */
+  effort: z.enum(EFFORT_LEVELS).optional(),
 });
 export type ModelRoleConfig = z.infer<typeof modelRoleConfigSchema>;
 
@@ -87,6 +102,13 @@ export const appConfigSchema = z
       .refine((s) => s.expireAfterSeconds > s.heartbeatSeconds, {
         message: 'expireAfterSeconds must be greater than heartbeatSeconds',
         path: ['expireAfterSeconds'],
+      })
+      .prefault({}),
+    database: z
+      .strictObject({
+        // SQLite file for wiki pages, vocabulary, and the audit log; relative paths resolve from
+        // the repo root. Documents are never stored here (§8.4).
+        path: z.string().min(1).default('data/legaltl.sqlite'),
       })
       .prefault({}),
     rickrollUrl: z

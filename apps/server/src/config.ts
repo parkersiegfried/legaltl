@@ -1,16 +1,23 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appConfigSchema, type AppConfig } from '@legaltl/shared';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { ConfigError } from './errors';
 
-export const DEFAULT_CONFIG_PATH = fileURLToPath(
-  new URL('../../../config/app.yaml', import.meta.url),
-);
+export const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+
+export const DEFAULT_CONFIG_PATH = resolve(REPO_ROOT, 'config/app.yaml');
 
 /** Repo-root .env holding secrets (API keys, ADMIN_PASSWORD, COOKIE_SECRET). Never committed. */
-export const DEFAULT_ENV_PATH = fileURLToPath(new URL('../../../.env', import.meta.url));
+export const DEFAULT_ENV_PATH = resolve(REPO_ROOT, '.env');
+
+/** Absolute path of the SQLite database (`database.path`, relative to the repo root). */
+export function resolveDatabasePath(config: AppConfig): string {
+  const { path } = config.database;
+  return path === ':memory:' ? path : resolve(REPO_ROOT, path);
+}
 
 /** Validate an already-parsed config object. Throws ConfigError (CONFIG_INVALID). */
 export function parseConfig(raw: unknown, source = 'config'): AppConfig {

@@ -1,10 +1,14 @@
 models:
-  classifier: { provider: anthropic, model: claude-sonnet-5-5, maxOutputTokens: 512 }
+  # effort (optional): low | medium | high | xhigh | max. Thinking counts toward maxOutputTokens.
+  # Omit it to use the model's default (medium on claude-opus-5-5, high on claude-sonnet-5-5).
+  classifier: { provider: anthropic, model: claude-sonnet-5-5, maxOutputTokens: 512, effort: low }
   generator: { provider: anthropic, model: claude-opus-5-5, maxOutputTokens: 4096 }
 providers:
   # structuredOutput: json_schema (default, native structured outputs) | tool (forced tool call;
   # rejected by claude-sonnet-5-5 and claude-opus-5-5, so use it only with models that accept it)
-  anthropic: { type: anthropic, apiKeyEnv: ANTHROPIC_API_KEY }
+  # refusalFallback: on a policy refusal, the API re-runs the request on Anthropic's recommended
+  # fallback model, and results and the audit log name that model. Default false.
+  anthropic: { type: anthropic, apiKeyEnv: ANTHROPIC_API_KEY, refusalFallback: true }
   # Example only — verify base URL, model id, and structured-output support before use:
   # deepseek: { type: openai-compatible, baseUrl: https://api.deepseek.com, apiKeyEnv: DEEPSEEK_API_KEY, structuredOutput: json_object }
 classifier: { documentHeadChars: 8000 }
@@ -12,5 +16,6 @@ generator: { excerptContextChars: 3000, maxDocumentTokens: 150000, chunkTokens: 
 uploads: { maxFileSizeMB: 100, maxPages: 400, docxWordsPerPageFallback: 500 }
 ocr: { enabled: auto } # auto | true | false
 session: { heartbeatSeconds: 30, expireAfterSeconds: 90, closeGraceSeconds: 10 }
+database: { path: data/legaltl.sqlite } # relative to the repo root; never holds documents
 rickrollUrl: https://www.youtube.com/watch?v=dQw4w9WgXcQ
 server: { host: 127.0.0.1, port: 8787 }

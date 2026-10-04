@@ -15,3 +15,6 @@ coverage/
 *.db
 
 .DS_Store
+
+# Local SQLite database (database.path in config/app.yaml)
+data/

@@ -1,8 +1,20 @@
 import Anthropic from '@anthropic-ai/sdk';
+import type {
+  BetaContentBlock,
+  BetaFallbackBlock,
+  BetaMessage,
+  BetaMessageStreamParams,
+  BetaTextBlock,
+  BetaThinkingBlock,
+  BetaToolUseBlock,
+  BetaUsage,
+} from '@anthropic-ai/sdk/resources/beta/messages';
+import type { Effort } from '@legaltl/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { AppError } from '../errors';
 import {
   AnthropicProvider,
+  REFUSAL_FALLBACK_BETA,
   STRUCTURED_OUTPUT_TOOL,
   type AnthropicClient,
   type AnthropicProviderConfig,
@@ -22,10 +34,7 @@ const baseRequest: CompletionRequest = {
   maxOutputTokens: 512,
 };
 
-function message(
-  content: Anthropic.ContentBlock[],
-  overrides: Partial<Anthropic.Message> = {},
-): Anthropic.Message {
+function message(content: BetaContentBlock[], overrides: Partial<BetaMessage> = {}): BetaMessage {
   return {
     id: 'msg_1',
     type: 'message',
@@ -41,26 +50,35 @@ function message(
       cache_read_input_tokens: null,
     },
     ...overrides,
-  } as Anthropic.Message;
+  } as BetaMessage;
 }
 
-const text = (t: string) => ({ type: 'text', text: t, citations: null }) as Anthropic.TextBlock;
+const text = (t: string) => ({ type: 'text', text: t, citations: null }) as BetaTextBlock;
 
-function setup(
-  reply: Anthropic.Message | Error,
-  structuredOutput: AnthropicProviderConfig['structuredOutput'] = 'json_schema',
-) {
-  const stream = vi.fn((params: Anthropic.MessageStreamParams) => {
+interface Settings {
+  structuredOutput?: AnthropicProviderConfig['structuredOutput'];
+  refusalFallback?: boolean;
+  effort?: Effort;
+}
+
+function setup(reply: BetaMessage | Error, settings: Settings = {}) {
+  const stream = vi.fn((params: BetaMessageStreamParams) => {
     void params;
     return {
       finalMessage: () => (reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply)),
     };
   });
-  const client: AnthropicClient = { messages: { stream } };
+  const client: AnthropicClient = { beta: { messages: { stream } } };
   const provider = new AnthropicProvider({
     name: 'anthropic',
-    config: { type: 'anthropic', apiKeyEnv: 'ANTHROPIC_API_KEY', structuredOutput },
+    config: {
+      type: 'anthropic',
+      apiKeyEnv: 'ANTHROPIC_API_KEY',
+      structuredOutput: settings.structuredOutput ?? 'json_schema',
+      refusalFallback: settings.refusalFallback ?? false,
+    },
     model: 'claude-sonnet-5-5',
+    effort: settings.effort,
     client,
   });
   const params = () => stream.mock.calls[0]![0];
@@ -97,7 +115,7 @@ describe('AnthropicProvider request shaping', () => {
   });
 
   it('tool mode forces a call to the structured-output tool', async () => {
-    const { provider, params } = setup(message([]), 'tool');
+    const { provider, params } = setup(message([]), { structuredOutput: 'tool' });
     await provider.complete({ ...baseRequest, jsonSchema: schema });
     expect(params().tools).toEqual([
       expect.objectContaining({ name: STRUCTURED_OUTPUT_TOOL, input_schema: schema }),
@@ -107,10 +125,47 @@ describe('AnthropicProvider request shaping', () => {
   });
 
   it('sends neither output_config nor tools for plain text requests', async () => {
-    const { provider, params } = setup(message([text('ok')]), 'tool');
+    const { provider, params } = setup(message([text('ok')]), { structuredOutput: 'tool' });
     await provider.complete(baseRequest);
     expect(params().output_config).toBeUndefined();
     expect(params().tools).toBeUndefined();
+  });
+
+  it('sends the configured effort in output_config', async () => {
+    const { provider, params } = setup(message([text('ok')]), { effort: 'low' });
+    await provider.complete(baseRequest);
+    expect(params().output_config).toEqual({ effort: 'low' });
+  });
+
+  it('combines effort with the json_schema output format', async () => {
+    const { provider, params } = setup(message([text('{"intent":"clause"}')]), { effort: 'high' });
+    await provider.complete({ ...baseRequest, jsonSchema: schema });
+    expect(params().output_config).toEqual({
+      effort: 'high',
+      format: { type: 'json_schema', schema },
+    });
+  });
+
+  it('sends effort alongside the forced tool in tool mode', async () => {
+    const { provider, params } = setup(message([]), { structuredOutput: 'tool', effort: 'low' });
+    await provider.complete({ ...baseRequest, jsonSchema: schema });
+    expect(params().output_config).toEqual({ effort: 'low' });
+    expect(params().tool_choice).toEqual({ type: 'tool', name: STRUCTURED_OUTPUT_TOOL });
+  });
+
+  it('opts into the default server-side refusal fallback when enabled', async () => {
+    const { provider, params } = setup(message([text('ok')]), { refusalFallback: true });
+    await provider.complete(baseRequest);
+    expect(params().betas).toEqual([REFUSAL_FALLBACK_BETA]);
+    expect(params().fallbacks).toBe('default');
+    expect(REFUSAL_FALLBACK_BETA).toBe('server-side-fallback-2026-07-01');
+  });
+
+  it('sends no beta header or fallbacks when the fallback is off', async () => {
+    const { provider, params } = setup(message([text('ok')]));
+    await provider.complete(baseRequest);
+    expect(params().betas).toBeUndefined();
+    expect(params().fallbacks).toBeUndefined();
   });
 });
 
@@ -120,7 +175,7 @@ describe('AnthropicProvider response handling', () => {
       type: 'thinking',
       thinking: '',
       signature: 'sig',
-    } as Anthropic.ThinkingBlock;
+    } as BetaThinkingBlock;
     const { provider } = setup(
       message([thinking, text('Plain '), text('English.')], {
         usage: {
@@ -128,7 +183,7 @@ describe('AnthropicProvider response handling', () => {
           output_tokens: 7,
           cache_creation_input_tokens: 100,
           cache_read_input_tokens: 2000,
-        } as Anthropic.Usage,
+        } as BetaUsage,
       }),
     );
     const result = await provider.complete(baseRequest);
@@ -153,8 +208,10 @@ describe('AnthropicProvider response handling', () => {
       id: 'toolu_1',
       name: STRUCTURED_OUTPUT_TOOL,
       input: { intent: 'general' },
-    } as Anthropic.ToolUseBlock;
-    const { provider } = setup(message([toolUse], { stop_reason: 'tool_use' }), 'tool');
+    } as BetaToolUseBlock;
+    const { provider } = setup(message([toolUse], { stop_reason: 'tool_use' }), {
+      structuredOutput: 'tool',
+    });
     const result = await provider.complete({ ...baseRequest, jsonSchema: schema });
     expect(result.json).toEqual({ intent: 'general' });
     expect(result.text).toBe('{"intent":"general"}');
@@ -167,6 +224,63 @@ describe('AnthropicProvider response handling', () => {
     expect(result.json).toBeUndefined();
     expect(result.text).toBe('{"intent": "cla');
     expect(result.stopReason).toBe('max_tokens');
+  });
+
+  it('after a mid-stream fallback, joins the text on both sides and reports the fallback model', async () => {
+    const fallbackBlock = {
+      type: 'fallback',
+      from: { model: 'claude-sonnet-5-5' },
+      to: { model: 'claude-sonnet-5' },
+    } as BetaFallbackBlock;
+    const { provider } = setup(
+      message([text('{"intent":'), fallbackBlock, text('"clause"}')], {
+        model: 'claude-sonnet-5',
+        usage: {
+          input_tokens: 40,
+          output_tokens: 6,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+          iterations: [
+            { type: 'message', model: 'claude-sonnet-5-5', input_tokens: 40, output_tokens: 3 },
+            {
+              type: 'fallback_message',
+              model: 'claude-sonnet-5',
+              input_tokens: 40,
+              output_tokens: 6,
+            },
+          ],
+        } as unknown as BetaUsage,
+      }),
+      { refusalFallback: true },
+    );
+    const result = await provider.complete({ ...baseRequest, jsonSchema: schema });
+    expect(result.text).toBe('{"intent":"clause"}');
+    expect(result.json).toEqual({ intent: 'clause' });
+    expect(result.model).toBe('claude-sonnet-5');
+    expect(result.servedByFallback).toBe(true);
+    expect(result.usage).toEqual({ inputTokens: 40, outputTokens: 6, cacheReadTokens: 0 });
+  });
+
+  it('flags a sticky-routed fallback turn, which has no fallback block', async () => {
+    const { provider } = setup(
+      message([text('ok')], {
+        model: 'claude-sonnet-5',
+        usage: {
+          input_tokens: 1,
+          output_tokens: 1,
+          iterations: [{ type: 'fallback_message', model: 'claude-sonnet-5' }],
+        } as unknown as BetaUsage,
+      }),
+      { refusalFallback: true },
+    );
+    expect((await provider.complete(baseRequest)).servedByFallback).toBe(true);
+  });
+
+  it('reports a refusal when the whole fallback chain declines', async () => {
+    const { provider } = setup(message([], { stop_reason: 'refusal' }), { refusalFallback: true });
+    const result = await provider.complete(baseRequest);
+    expect(result.stopReason).toBe('refusal');
+    expect(result.text).toBe('');
   });
 
   it('maps a refusal stop reason', async () => {
