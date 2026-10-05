@@ -17,7 +17,7 @@ import { classify } from './classify';
 import { generate } from './generate';
 import { elapsedMs, type PipelineLogger } from './stageLog';
 
-/** Read access to session documents. The session store implements it (Phase 4). */
+/** Read access to session documents. The session store implements it. */
 export interface SessionDocuments {
   /**
    * The extracted text of the session's document: a string, null when the session has no
@@ -25,9 +25,6 @@ export interface SessionDocuments {
    */
   getDocumentText(sessionId: string): string | null | undefined;
 }
-
-/** Until the session store exists, every session ID is unknown. */
-export const NO_SESSIONS: SessionDocuments = { getDocumentText: () => undefined };
 
 export interface QueryDeps {
   config: AppConfig;

@@ -21,6 +21,12 @@ function apiServerUrl(): string {
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    // react-pdf imports the modern pdf.js build, which needs browsers from 2026 on (e.g.
+    // Map.prototype.getOrInsertComputed). The legacy build carries polyfills in both the main
+    // thread and its worker (lib/pdfWorker.ts loads the matching worker).
+    alias: [{ find: /^pdfjs-dist$/, replacement: 'pdfjs-dist/legacy/build/pdf.mjs' }],
+  },
   server: {
     host: '127.0.0.1',
     port: 5173,

@@ -1,0 +1,40 @@
+.picker {
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  padding: 0.5rem;
+  margin: 0;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.dimension {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+  margin-bottom: 0.375rem;
+}
+
+.dimensionLabel {
+  font-weight: 600;
+  font-size: 0.8125rem;
+  min-width: 8rem;
+}
+
+.tag {
+  font-size: 0.875rem;
+  display: inline-flex;
+  gap: 0.25rem;
+  align-items: center;
+  cursor: pointer;
+}
+
+.missing {
+  color: #c53030;
+}
+
+.empty {
+  color: #718096;
+  font-size: 0.8125rem;
+  margin: 0;
+}

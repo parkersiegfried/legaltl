@@ -13,19 +13,27 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",
+    "@fastify/cookie": "^11.1.2",
+    "@fastify/multipart": "^10.1.2",
     "@legaltl/shared": "workspace:*",
+    "@xmldom/xmldom": "^0.8.15",
     "better-sqlite3": "^13.0.3",
     "dotenv": "^18.0.5",
     "drizzle-orm": "^0.45.3",
     "fastify": "^5.12.5",
+    "jszip": "^3.10.2",
+    "mammoth": "^1.13.0",
     "openai": "^7.27.0",
+    "pdfjs-dist": "^6.4.299",
     "pino": "^10.4.0",
     "yaml": "^2.9.1",
     "zod": "^4.6.5"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
+    "docx": "^9.8.1",
     "drizzle-kit": "^0.31.11",
+    "pdf-lib": "^1.17.1",
     "pino-pretty": "^13.2.0",
     "tsx": "^4.23.15"
   }

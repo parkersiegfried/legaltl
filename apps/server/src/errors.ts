@@ -16,6 +16,11 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   QUERY_TOO_LONG: 413,
   GENERATOR_REFUSED: 502,
   GENERATOR_OUTPUT_TRUNCATED: 502,
+  OCR_FAILED: 422,
+  UNAUTHORIZED: 401,
+  IN_USE: 409,
+  ALREADY_EXISTS: 409,
+  ORPHANED_SECTION_TAGS: 422,
 };
 
 /**
@@ -95,4 +100,10 @@ export function toHttpError(err: unknown, requestId: string): HttpErrorResponse 
     statusCode: 500,
     body: { requestId, code: 'INTERNAL_ERROR', message: 'Internal server error' },
   };
+}
+
+/** The abort signal's reason as an Error (the default reason is an AbortError DOMException). */
+export function abortReason(signal: AbortSignal | undefined): Error {
+  const reason: unknown = signal?.reason;
+  return reason instanceof Error ? reason : new Error('Aborted', { cause: reason });
 }

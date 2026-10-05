@@ -1,0 +1,35 @@
+.drop {
+  position: relative;
+}
+
+.over::after {
+  content: 'Drop to open';
+  position: absolute;
+  inset: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px dashed #3182ce;
+  border-radius: 8px;
+  background: rgb(235 248 255 / 85%);
+  color: #2b6cb0;
+  font-weight: 600;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.picker {
+  display: inline-block;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid #3182ce;
+  border-radius: 4px;
+  color: #2b6cb0;
+  background: #fff;
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

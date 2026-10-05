@@ -1,14 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { parseSections, slugify } from './slug';
+import { pageSlugSchema } from './schemas';
+import { pageSlugFromTitle, parseSections } from './slug';
 
-describe('slugify', () => {
-  it('slugs like GitHub', () => {
-    expect(slugify('[SAMPLE] Severability')).toBe('sample-severability');
-    expect(slugify('Section 2.1: Notices & Waivers')).toBe('section-21-notices--waivers');
+describe('pageSlugFromTitle', () => {
+  it.each([
+    ['[SAMPLE] Severability', 'sample-severability'],
+    ['Section 2.1: Notices & Waivers', 'section-2-1-notices-waivers'],
+    ['R3 Test: Arbitration & You', 'r3-test-arbitration-you'],
+    ['Indemnification - mutual', 'indemnification-mutual'],
+    ['Non-compete / non-solicit', 'non-compete-non-solicit'],
+    ['Force majeure — pandemics', 'force-majeure-pandemics'],
+    ['Café clause', 'cafe-clause'],
+    ["Tenant's rights", 'tenants-rights'],
+    ['Leases ', 'leases'],
+    ['  --  ', ''],
+  ])('%j → %j, which the page slug schema accepts', (title, expected) => {
+    const slug = pageSlugFromTitle(title);
+    expect(slug).toBe(expected);
+    if (slug) expect(pageSlugSchema.safeParse(slug).success).toBe(true);
   });
 
-  it('does not de-duplicate repeated values', () => {
-    expect(slugify('Same')).toBe(slugify('Same'));
+  it('stays within the schema length limit', () => {
+    const slug = pageSlugFromTitle('word '.repeat(100));
+    expect(pageSlugSchema.safeParse(slug).success).toBe(true);
   });
 });
 

@@ -82,17 +82,46 @@ export function parseJsonOutput(text: string): JsonParseResult {
 }
 
 /**
- * Wrap an SDK failure in a ModelProviderError. The message names the provider and HTTP status;
- * request content is never included.
+ * The class name of an error (SDK error classes leave `name` as "Error"), e.g. APIConnectionError.
+ */
+export function errorClassName(err: unknown): string {
+  if (!(err instanceof Error)) return typeof err;
+  const constructorName = err.constructor.name;
+  return constructorName && constructorName !== 'Error' ? constructorName : err.name;
+}
+
+/**
+ * The API's error type from an SDK error body (e.g. overloaded_error), when it has one. A fixed
+ * vocabulary from the API, so safe to show and log, unlike free-text messages.
+ */
+export function apiErrorType(err: unknown): string | null {
+  if (typeof err !== 'object' || err === null || !('error' in err)) return null;
+  const body = err.error as { type?: unknown; error?: { type?: unknown } } | null | undefined;
+  const type = body?.error?.type ?? body?.type;
+  return typeof type === 'string' && /^[a-z][a-z_]{0,63}$/.test(type) && type !== 'error'
+    ? type
+    : null;
+}
+
+/**
+ * Wrap an SDK failure in a ModelProviderError. The message names the provider and, for HTTP
+ * errors, the status and the API's own error description. Other failures (network, a stream
+ * error event, or the SDK failing to parse model output) give only the error class and the API
+ * error type: their messages can quote model output, which can quote the document.
  */
 export function toModelProviderError(providerName: string, err: unknown): ModelProviderError {
   const status =
     typeof err === 'object' && err !== null && 'status' in err && typeof err.status === 'number'
-      ? ` (HTTP ${err.status})`
-      : '';
-  const detail = err instanceof Error ? err.message : String(err);
-  return new ModelProviderError(
-    `Model provider "${providerName}" request failed${status}: ${detail}`,
-    { cause: err },
-  );
+      ? err.status
+      : null;
+  let detail: string;
+  if (status !== null && err instanceof Error) {
+    detail = ` (HTTP ${status}): ${err.message}`;
+  } else {
+    const type = apiErrorType(err);
+    detail = `: ${errorClassName(err)}${type ? ` (${type})` : ''}`;
+  }
+  return new ModelProviderError(`Model provider "${providerName}" request failed${detail}`, {
+    cause: err,
+  });
 }

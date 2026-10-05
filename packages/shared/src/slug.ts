@@ -1,11 +1,22 @@
-import GithubSlugger, { slug } from 'github-slugger';
+import GithubSlugger from 'github-slugger';
 import type { Nodes } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { toString } from 'mdast-util-to-string';
 
-/** Slug for a single string, e.g. a suggested page slug from a title. Does not de-duplicate. */
-export function slugify(text: string): string {
-  return slug(text);
+/**
+ * A suggested page slug for a title, valid for pageSlugSchema: lowercase ASCII letters and digits
+ * in words joined by single hyphens ("Café clause: notice & cure" → "cafe-clause-notice-cure").
+ * Empty when the title has no letters or digits. Heading anchors use parseSections instead.
+ */
+export function pageSlugFromTitle(title: string): string {
+  return title
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(/['\u2019]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 200)
+    .replace(/^-+|-+$/g, '');
 }
 
 export interface Section {
@@ -22,7 +33,8 @@ export interface Section {
  * rehype-slug exactly: one github-slugger instance numbers *every* heading (H1-H6) in document
  * order, so a repeated heading gets `-1`, `-2`, ... and an H2 that repeats an earlier H1 is
  * suffixed too. Heading text is the concatenated text of the heading's content, without image alt
- * text (hast-util-to-string ignores it). Parse with the same syntax extensions as the renderer:
+ * text (hast-util-to-string ignores it) and without inline HTML (rehype-sanitize removes raw HTML
+ * before rehype-slug runs). Parse with the same syntax extensions as the renderer:
  * plain CommonMark today.
  */
 export function parseSections(markdown: string): Section[] {
@@ -31,7 +43,7 @@ export function parseSections(markdown: string): Section[] {
 
   const visit = (node: Nodes): void => {
     if (node.type === 'heading') {
-      const heading = toString(node, { includeImageAlt: false });
+      const heading = toString(node, { includeImageAlt: false, includeHtml: false });
       const anchor = slugger.slug(heading);
       if (node.depth === 2) sections.push({ anchor, heading });
       return;

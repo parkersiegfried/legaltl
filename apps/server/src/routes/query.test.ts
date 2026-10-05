@@ -7,12 +7,14 @@ import {
   WIKI_DISCLAIMER,
   type QueryResponse,
 } from '@legaltl/shared';
+import { APIConnectionError, APIError } from '@anthropic-ai/sdk';
 import type { InjectOptions } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app';
 import { closeDatabase, type Db } from '../db/client';
 import { auditExplanations } from '../db/schema';
 import { MockProvider, type MockReply } from '../models/mock';
+import { toModelProviderError } from '../models/provider';
 import type { SessionDocuments } from '../pipeline/query';
 import { captureLogs, classifierReply, testConfig, testDb } from '../testSupport';
 
@@ -308,5 +310,63 @@ describe('POST /api/query: logging', () => {
       outputTokens: 20,
       cacheReadTokens: 0,
     });
+  });
+});
+
+describe('POST /api/query: provider errors never leak content', () => {
+  it('a non-HTTP SDK error that quotes the document reaches neither the response nor the logs', async () => {
+    const sdkError = new SyntaxError(`Unable to parse tool JSON from model: {"q":"${DOC_MARKER}"}`);
+    const { query, raw } = setup({
+      classifier: [{ error: toModelProviderError('anthropic', sdkError) }],
+    });
+    const res = await query(chat('What is this?'));
+    expect(res.statusCode).toBe(502);
+    const body = apiErrorSchema.parse(res.json());
+    expect(body.message).toBe('Model provider "anthropic" request failed: SyntaxError');
+    expect(raw()).not.toContain(DOC_MARKER);
+    expect(raw()).toContain('"cause":{"name":"SyntaxError"}');
+  });
+
+  it.each([
+    [
+      'a stream error event (no HTTP status)',
+      new APIError(
+        undefined,
+        { type: 'error', error: { type: 'overloaded_error', message: `Overloaded ${DOC_MARKER}` } },
+        undefined,
+        new Headers(),
+      ),
+      'Model provider "anthropic" request failed: APIError (overloaded_error)',
+      '"cause":{"name":"APIError","type":"overloaded_error"}',
+    ],
+    [
+      'a connection failure',
+      new APIConnectionError({ message: 'Connection error.' }),
+      'Model provider "anthropic" request failed: APIConnectionError',
+      '"cause":{"name":"APIConnectionError"}',
+    ],
+  ])(
+    '%s is named by its SDK error class and API error type',
+    async (_name, sdkError, message, logged) => {
+      const { query, raw } = setup({
+        classifier: [{ error: toModelProviderError('anthropic', sdkError) }],
+      });
+      const body = apiErrorSchema.parse((await query(chat('What is this?'))).json());
+      expect(body.message).toBe(message);
+      expect(raw()).toContain(logged);
+      expect(raw()).not.toContain(DOC_MARKER);
+    },
+  );
+
+  it('HTTP errors keep the status and the API description', async () => {
+    const apiError = Object.assign(new Error('401 invalid x-api-key'), { status: 401 });
+    const { query, raw } = setup({
+      classifier: [{ error: toModelProviderError('anthropic', apiError) }],
+    });
+    const body = apiErrorSchema.parse((await query(chat('What is this?'))).json());
+    expect(body.message).toBe(
+      'Model provider "anthropic" request failed (HTTP 401): 401 invalid x-api-key',
+    );
+    expect(raw()).toContain('"cause":{"name":"Error","status":401}');
   });
 });

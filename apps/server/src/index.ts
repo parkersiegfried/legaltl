@@ -1,8 +1,9 @@
 import dotenv from 'dotenv';
 import { buildApp } from './app';
-import { DEFAULT_ENV_PATH, loadConfig, resolveDatabasePath } from './config';
+import { DEFAULT_ENV_PATH, loadAdminSecrets, loadConfig, resolveDatabasePath } from './config';
 import { closeDatabase, openDatabase } from './db/client';
 import { runMigrations } from './db/migrate';
+import { detectOcr, sweepStaleOcrDirs } from './documents/ocr';
 import { createLogger } from './logger';
 import { createModelProviders } from './models/factory';
 
@@ -15,10 +16,15 @@ const logger = createLogger({
 
 try {
   const config = loadConfig();
+  const admin = loadAdminSecrets();
   const providers = createModelProviders(config);
   const db = openDatabase(resolveDatabasePath(config));
   runMigrations(db);
-  const app = buildApp({ config, logger, db, providers });
+  const ocr = await detectOcr(config.ocr.enabled, { log: logger });
+  // Before any OCR can start here: removes OCR temp directories left by servers that stopped
+  // mid-OCR (those of other running servers are kept).
+  await sweepStaleOcrDirs(logger);
+  const app = buildApp({ config, logger, db, providers, ocr, admin });
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.once(signal, () => {

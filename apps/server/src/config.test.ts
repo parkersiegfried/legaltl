@@ -124,6 +124,8 @@ describe('parseConfig', () => {
       maxFileSizeMB: 100,
       maxPages: 400,
       docxWordsPerPageFallback: 500,
+      extractTimeoutSeconds: 60,
+      extractMemoryMB: 2048,
     });
     expect(config.session).toEqual({
       heartbeatSeconds: 30,
@@ -184,6 +186,16 @@ describe('parseConfig', () => {
           anthropic: { type: 'anthropic', apiKeyEnv: 'K', refusalFallback: 'default' },
         }),
       'providers.anthropic.refusalFallback',
+    ],
+    [
+      'session timer beyond setTimeout range (would fire after 1 ms)',
+      (c) => (c.session = { expireAfterSeconds: 3_000_000 }),
+      'session.expireAfterSeconds',
+    ],
+    [
+      'extraction memory below the floor',
+      (c) => (c.uploads = { extractMemoryMB: 16 }),
+      'uploads.extractMemoryMB',
     ],
     [
       'expiry not longer than heartbeat',

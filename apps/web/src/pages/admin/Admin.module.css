@@ -1,0 +1,167 @@
+.layout {
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f7fafc;
+}
+
+.brand {
+  font-weight: 700;
+  margin-right: 1rem;
+}
+
+.navLink {
+  color: #2b6cb0;
+  text-decoration: none;
+}
+
+.navLinkActive {
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.main {
+  padding: 1rem 1.5rem 3rem;
+  max-width: 80rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+  margin-bottom: 1rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.field input,
+.field select,
+.field textarea {
+  font: inherit;
+  padding: 0.375rem;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+.table th,
+.table td {
+  text-align: left;
+  padding: 0.375rem 0.5rem;
+  border-bottom: 1px solid #e2e8f0;
+  vertical-align: top;
+}
+
+.muted {
+  color: #718096;
+  font-size: 0.875rem;
+}
+
+.button {
+  font: inherit;
+  padding: 0.375rem 0.875rem;
+  border: 1px solid #3182ce;
+  border-radius: 4px;
+  background: #3182ce;
+  color: #fff;
+  cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.secondary {
+  background: #fff;
+  color: #2b6cb0;
+}
+
+.danger {
+  background: #fff;
+  border-color: #c53030;
+  color: #c53030;
+}
+
+.notice {
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid #2f855a;
+  background: #f0fff4;
+}
+
+.warning {
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid #b7791f;
+  background: #fffaf0;
+}
+
+.login {
+  max-width: 22rem;
+  margin: 6rem auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+.body {
+  width: 100%;
+  min-height: 28rem;
+  box-sizing: border-box;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.875rem;
+}
+
+.preview {
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  padding: 0 1rem;
+  max-height: 40rem;
+  overflow-y: auto;
+}
+
+.section {
+  border-top: 1px solid #e2e8f0;
+  padding: 0.5rem 0;
+}
+
+.pre {
+  white-space: pre-wrap;
+  background: #f7fafc;
+  padding: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: 12rem 1fr;
+  gap: 0.25rem 1rem;
+}
