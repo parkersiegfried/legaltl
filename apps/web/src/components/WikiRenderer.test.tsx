@@ -67,6 +67,10 @@ describe('WikiRenderer images', () => {
     expect(html).not.toContain('exfil.example');
     expect(html).toContain('src="/static/d.png"');
     expect(html).toContain('src="e.png"');
+    // Blocked images leave no empty src (React warns about it) and show their description.
+    expect(html).not.toContain('src=""');
+    expect(html).toContain('[image: a]');
+    expect(html.match(/<img/g)).toHaveLength(2);
   });
 
   it('still drops unsafe link protocols', () => {

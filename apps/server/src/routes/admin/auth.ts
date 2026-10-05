@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { adminLoginRequestSchema } from '@legaltl/shared';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { AppError } from '../../errors';
@@ -30,26 +30,64 @@ function unauthorized(message = 'Sign in to use the admin area.'): AppError {
   return new AppError('UNAUTHORIZED', message);
 }
 
-/** The cookie value: when the login happened. Signed with COOKIE_SECRET by @fastify/cookie. */
-const cookieValue = (issuedAt: number) => `admin.${issuedAt}`;
+/**
+ * Admin logins (§9). The cookie, signed with COOKIE_SECRET, holds when the login happened, a
+ * random login ID, and a keyed fingerprint of ADMIN_PASSWORD, so changing the password ends every
+ * login. Signing out revokes the login ID on the server as well as clearing the cookie, so a copy
+ * of the cookie stops working too. Revocations are kept in memory until the login would have
+ * expired anyway; after a server restart only the 12-hour limit applies to them.
+ */
+export class AdminSessions {
+  private readonly fingerprint: string;
+  /** Revoked login IDs and when their logins would have expired. */
+  private readonly revoked = new Map<string, number>();
 
-/** Whether the request carries a valid, unexpired admin cookie. */
-export function isAdmin(request: FastifyRequest, now = Date.now()): boolean {
-  const raw = request.cookies[ADMIN_COOKIE];
-  if (!raw) return false;
-  const unsigned = request.unsignCookie(raw);
-  if (!unsigned.valid || unsigned.value === null) return false;
-  const issuedAt = Number(/^admin\.(\d+)$/.exec(unsigned.value)?.[1]);
-  return Number.isFinite(issuedAt) && issuedAt <= now && now - issuedAt < ADMIN_SESSION_MS;
+  constructor(secrets: AdminSecrets) {
+    this.fingerprint = createHmac('sha256', secrets.cookieSecret)
+      .update(secrets.password, 'utf8')
+      .digest('hex')
+      .slice(0, 32);
+  }
+
+  /** A new cookie value. */
+  issue(now = Date.now()): string {
+    return `admin.${now}.${randomBytes(16).toString('hex')}.${this.fingerprint}`;
+  }
+
+  /** The current, unrevoked login in the request's cookie, or null. */
+  private login(request: FastifyRequest, now: number): { id: string; issuedAt: number } | null {
+    const raw = request.cookies[ADMIN_COOKIE];
+    if (!raw) return null;
+    const unsigned = request.unsignCookie(raw);
+    if (!unsigned.valid || unsigned.value === null) return null;
+    const match = /^admin\.(\d+)\.([0-9a-f]{32})\.([0-9a-f]{32})$/.exec(unsigned.value);
+    if (!match || match[3] !== this.fingerprint) return null;
+    const issuedAt = Number(match[1]);
+    const id = match[2]!;
+    const current = issuedAt <= now && now - issuedAt < ADMIN_SESSION_MS;
+    return current && !this.revoked.has(id) ? { id, issuedAt } : null;
+  }
+
+  /** Whether the request carries a valid admin login. */
+  isAdmin(request: FastifyRequest, now = Date.now()): boolean {
+    return this.login(request, now) !== null;
+  }
+
+  /** End the request's login on the server. */
+  revoke(request: FastifyRequest, now = Date.now()): void {
+    for (const [id, expiresAt] of this.revoked) if (expiresAt <= now) this.revoked.delete(id);
+    const login = this.login(request, now);
+    if (login) this.revoked.set(login.id, login.issuedAt + ADMIN_SESSION_MS);
+  }
+
+  /** preHandler for every admin route except login and logout. */
+  readonly requireAdmin = async (request: FastifyRequest): Promise<void> => {
+    if (!this.isAdmin(request)) throw unauthorized();
+  };
 }
 
-/** preHandler for every admin route except login. */
-export async function requireAdmin(request: FastifyRequest): Promise<void> {
-  if (!isAdmin(request)) throw unauthorized();
-}
-
-function setAdminCookie(reply: FastifyReply, issuedAt: number) {
-  void reply.setCookie(ADMIN_COOKIE, cookieValue(issuedAt), {
+function setAdminCookie(reply: FastifyReply, value: string) {
+  void reply.setCookie(ADMIN_COOKIE, value, {
     signed: true,
     httpOnly: true,
     sameSite: 'strict',
@@ -59,25 +97,26 @@ function setAdminCookie(reply: FastifyReply, issuedAt: number) {
 }
 
 /** POST /admin/login, POST /admin/logout, GET /admin/me. */
-export const adminAuthRoutes: FastifyPluginAsync<{ secrets: AdminSecrets }> = async (
-  app,
-  { secrets },
-) => {
+export const adminAuthRoutes: FastifyPluginAsync<{
+  secrets: AdminSecrets;
+  sessions: AdminSessions;
+}> = async (app, { secrets, sessions }) => {
   app.post('/login', async (request, reply) => {
     const { password } = adminLoginRequestSchema.parse(request.body);
     if (!passwordMatches(password, secrets.password)) {
       request.log.warn({ stage: 'admin' }, 'admin login failed');
       throw unauthorized('Incorrect password.');
     }
-    setAdminCookie(reply, Date.now());
+    setAdminCookie(reply, sessions.issue());
     request.log.info({ stage: 'admin' }, 'admin login');
     return reply.status(204).send();
   });
 
-  app.post('/logout', async (_request, reply) => {
+  app.post('/logout', async (request, reply) => {
+    sessions.revoke(request);
     void reply.clearCookie(ADMIN_COOKIE, { path: COOKIE_PATH });
     return reply.status(204).send();
   });
 
-  app.get('/me', { preHandler: requireAdmin }, async () => ({ authenticated: true }));
+  app.get('/me', { preHandler: sessions.requireAdmin }, async () => ({ authenticated: true }));
 };

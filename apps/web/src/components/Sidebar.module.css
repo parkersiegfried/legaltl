@@ -51,3 +51,15 @@
   color: #718096;
   margin-top: 1rem;
 }
+
+@media (max-width: 1100px) {
+  .sidebar:not(.collapsed) {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    width: min(26rem, calc(100vw - 3rem));
+    box-shadow: -4px 0 16px rgb(0 0 0 / 15%);
+  }
+}

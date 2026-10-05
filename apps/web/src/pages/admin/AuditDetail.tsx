@@ -24,8 +24,8 @@ export function AuditDetail() {
     setBusy(true);
     setError(null);
     try {
-      const { pageId } = await adminApi.promote(record.id);
-      void navigate(`/admin/pages/${pageId}`);
+      const { pageId, droppedTags } = await adminApi.promote(record.id);
+      void navigate(`/admin/pages/${pageId}`, { state: { droppedTags } });
     } catch (err) {
       setError(UiError.from(err));
       setBusy(false);

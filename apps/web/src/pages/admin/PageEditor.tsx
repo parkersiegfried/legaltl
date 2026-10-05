@@ -1,9 +1,9 @@
 import {
   findOrphanedAnchors,
   PAGE_STATUSES,
+  pageSlugFromTitle,
   parseSections,
   SCOPES,
-  slugify,
   WIKI_DISCLAIMER,
   withDisclaimer,
   type AdminPage,
@@ -12,7 +12,7 @@ import {
   type SectionTags,
 } from '@legaltl/shared';
 import { useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { TagPicker } from '../../components/TagPicker';
 import { WikiRenderer } from '../../components/WikiRenderer';
 import { UiError } from '../../lib/api';
@@ -49,8 +49,33 @@ function nonEmpty(sectionTags: SectionTags): SectionTags {
   return Object.fromEntries(Object.entries(sectionTags).filter(([, refs]) => refs.length > 0));
 }
 
-function EditorForm({ page, vocabulary }: { page: AdminPage | null; vocabulary: AdminVocabulary }) {
+/**
+ * A record's own value for a key. Anchors come from headings, so a heading such as
+ * "## Constructor" must not read inherited properties of plain objects.
+ */
+function own<T>(record: Record<string, T>, key: string): T | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+/** Router state passed to the editor when it opens a page just created. */
+interface EditorLocationState {
+  /** The confirmation after creating the page here. */
+  saved?: string;
+  /** After promoting an audit record: its tags that no longer exist, so were not added. */
+  droppedTags?: string[];
+}
+
+export function EditorForm({
+  page: loaded,
+  vocabulary,
+}: {
+  page: AdminPage | null;
+  vocabulary: AdminVocabulary;
+}) {
   const navigate = useNavigate();
+  const location = useLocation();
+  /** The page as last loaded or saved: the header, wiki link and delete prompt follow it. */
+  const [page, setPage] = useState(loaded);
   const [form, setForm] = useState<PageInput>(() =>
     page
       ? {
@@ -67,7 +92,12 @@ function EditorForm({ page, vocabulary }: { page: AdminPage | null; vocabulary: 
   const [slugEdited, setSlugEdited] = useState(page !== null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<UiError | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(
+    () => (location.state as EditorLocationState | null)?.saved ?? null,
+  );
+  const [droppedTags] = useState(
+    () => (location.state as EditorLocationState | null)?.droppedTags ?? [],
+  );
   const [remapTarget, setRemapTarget] = useState<Record<string, string>>({});
 
   const sections = useMemo(() => parseSections(form.bodyMd), [form.bodyMd]);
@@ -87,7 +117,7 @@ function EditorForm({ page, vocabulary }: { page: AdminPage | null; vocabulary: 
   };
   const remap = (from: string, to: string) => {
     const merged = [
-      ...new Set([...(form.sectionTags[to] ?? []), ...(form.sectionTags[from] ?? [])]),
+      ...new Set([...(own(form.sectionTags, to) ?? []), ...(own(form.sectionTags, from) ?? [])]),
     ];
     const next = { ...form.sectionTags, [to]: merged.sort() };
     delete next[from];
@@ -102,8 +132,14 @@ function EditorForm({ page, vocabulary }: { page: AdminPage | null; vocabulary: 
       const result = page
         ? await adminApi.updatePage(page.id, input)
         : await adminApi.createPage(input);
-      setSaved(`Saved ${new Date(result.updatedAt).toLocaleTimeString()}.`);
-      if (!page) void navigate(`/admin/pages/${result.id}`, { replace: true });
+      const notice = `Saved ${new Date(result.updatedAt).toLocaleTimeString()}.`;
+      if (page) {
+        setPage(result);
+        setSaved(notice);
+      } else {
+        const state: EditorLocationState = { saved: notice };
+        void navigate(`/admin/pages/${result.id}`, { replace: true, state });
+      }
     } catch (err) {
       setError(UiError.from(err));
     } finally {
@@ -148,7 +184,7 @@ function EditorForm({ page, vocabulary }: { page: AdminPage | null; vocabulary: 
               onChange={(e) =>
                 update({
                   title: e.target.value,
-                  ...(!slugEdited && { slug: slugify(e.target.value) }),
+                  ...(!slugEdited && { slug: pageSlugFromTitle(e.target.value) }),
                 })
               }
             />
@@ -209,7 +245,13 @@ function EditorForm({ page, vocabulary }: { page: AdminPage | null; vocabulary: 
           )}
         </div>
         {saved && <p className={styles.notice}>{saved}</p>}
-        {error && <AdminError error={error} />}
+        {droppedTags.length > 0 && (
+          <p className={styles.warning}>
+            Not added from the audit record, because these tags are no longer in the vocabulary
+            (deleted or renamed): {droppedTags.join(', ')}.
+          </p>
+        )}
+        {error && <AdminError error={error} keepPage />}
 
         {orphaned.length > 0 && (
           <div className={styles.warning} role="alert">
@@ -221,11 +263,11 @@ function EditorForm({ page, vocabulary }: { page: AdminPage | null; vocabulary: 
             {orphaned.map((anchor) => (
               <div key={anchor} className={styles.toolbar}>
                 <span>
-                  <code>#{anchor}</code>: {tagged[anchor]?.join(', ')}
+                  <code>#{anchor}</code>: {own(tagged, anchor)?.join(', ')}
                 </span>
                 <select
                   aria-label={`Remap #${anchor} to`}
-                  value={remapTarget[anchor] ?? ''}
+                  value={own(remapTarget, anchor) ?? ''}
                   onChange={(e) => setRemapTarget({ ...remapTarget, [anchor]: e.target.value })}
                 >
                   <option value="">Remap to…</option>
@@ -238,8 +280,8 @@ function EditorForm({ page, vocabulary }: { page: AdminPage | null; vocabulary: 
                 <button
                   type="button"
                   className={`${styles.button} ${styles.secondary}`}
-                  disabled={!remapTarget[anchor]}
-                  onClick={() => remap(anchor, remapTarget[anchor]!)}
+                  disabled={!own(remapTarget, anchor)}
+                  onClick={() => remap(anchor, own(remapTarget, anchor)!)}
                 >
                   Remap
                 </button>
@@ -295,7 +337,7 @@ function EditorForm({ page, vocabulary }: { page: AdminPage | null; vocabulary: 
             <TagPicker
               label={`Tags for section ${section.heading}`}
               vocabulary={vocabulary}
-              value={form.sectionTags[section.anchor] ?? []}
+              value={own(form.sectionTags, section.anchor) ?? []}
               onChange={(refs) => setSectionTags(section.anchor, refs)}
             />
           </div>

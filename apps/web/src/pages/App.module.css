@@ -7,3 +7,15 @@
 .sidebarCollapsed {
   grid-template-columns: minmax(260px, 22rem) minmax(0, 1fr) 2.5rem;
 }
+
+/*
+ * Narrow windows: the open sidebar overlays the document instead of taking a column (see
+ * Sidebar.module.css), so the document keeps a usable width. The last column only holds the
+ * collapsed sidebar's toggle.
+ */
+@media (max-width: 1100px) {
+  .layout,
+  .sidebarCollapsed {
+    grid-template-columns: minmax(220px, 20rem) minmax(0, 1fr) 2.5rem;
+  }
+}

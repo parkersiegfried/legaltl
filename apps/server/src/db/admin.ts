@@ -236,11 +236,14 @@ export function loadAdminPage(db: Db, id: number): AdminPage {
   const page = db.select().from(pages).where(eq(pages.id, id)).get();
   if (!page) throw new NotFoundError('This page does not exist.');
   const refs = tagRefsById(db);
-  const sections: Record<string, string[]> = {};
+  // A Map, not a plain object: anchors come from headings ("## Constructor" → "constructor").
+  const sections = new Map<string, string[]>();
   for (const row of db.select().from(sectionTags).where(eq(sectionTags.pageId, id)).all()) {
-    (sections[row.sectionAnchor] ??= []).push(refs.get(row.tagId)!);
+    const list = sections.get(row.sectionAnchor);
+    if (list) list.push(refs.get(row.tagId)!);
+    else sections.set(row.sectionAnchor, [refs.get(row.tagId)!]);
   }
-  for (const list of Object.values(sections)) list.sort();
+  for (const list of sections.values()) list.sort();
   return {
     id: page.id,
     slug: page.slug,
@@ -255,7 +258,7 @@ export function loadAdminPage(db: Db, id: number): AdminPage {
       .all()
       .map((r) => refs.get(r.tagId)!)
       .sort(),
-    sectionTags: sections,
+    sectionTags: Object.fromEntries(sections),
     sourceAuditId: page.sourceAuditId,
     createdAt: page.createdAt.getTime(),
     updatedAt: page.updatedAt.getTime(),
@@ -356,17 +359,19 @@ export function listAudit(db: Db, query: AuditListQuery): AuditList {
     .all();
   return {
     total,
-    items: rows.map((row) => ({
-      id: row.id,
-      createdAt: row.createdAt.getTime(),
-      source: row.source,
-      intent: row.intent,
-      queryPreview:
-        row.preview.length > PREVIEW_CHARS
-          ? `${row.preview.slice(0, PREVIEW_CHARS)}…`
-          : row.preview,
-      promotedPageId: row.promotedPageId,
-    })),
+    items: rows.map((row) => {
+      // Characters as SQLite's substr counts them (code points), so emoji are never split.
+      const chars = Array.from(row.preview);
+      return {
+        id: row.id,
+        createdAt: row.createdAt.getTime(),
+        source: row.source,
+        intent: row.intent,
+        queryPreview:
+          chars.length > PREVIEW_CHARS ? `${chars.slice(0, PREVIEW_CHARS).join('')}…` : row.preview,
+        promotedPageId: row.promotedPageId,
+      };
+    }),
   };
 }
 
@@ -411,16 +416,24 @@ export function promoteAudit(db: Db, auditId: number): PromoteResponse {
       .where(eq(auditExplanations.id, auditId))
       .get();
     if (!audit) throw new NotFoundError('This audit record does not exist.');
-    if (audit.promotedPageId !== null) return { pageId: audit.promotedPageId, created: false };
+    if (audit.promotedPageId !== null) {
+      return { pageId: audit.promotedPageId, created: false, droppedTags: [] };
+    }
 
     const auditTags = parseJson<unknown>(audit.tagsJson, []);
-    const refs = Array.isArray(auditTags) ? auditTags.filter((t) => typeof t === 'string') : [];
-    const existing = tx
-      .select({ id: tags.id, dimensionKey: dimensions.key, tagKey: tags.key })
-      .from(tags)
-      .innerJoin(dimensions, eq(tags.dimensionId, dimensions.id))
-      .all()
-      .filter((row) => refs.includes(formatTagRef(row.dimensionKey, row.tagKey)));
+    const refs = [
+      ...new Set(Array.isArray(auditTags) ? auditTags.filter((t) => typeof t === 'string') : []),
+    ];
+    const tagIdByRef = new Map(
+      tx
+        .select({ id: tags.id, dimensionKey: dimensions.key, tagKey: tags.key })
+        .from(tags)
+        .innerJoin(dimensions, eq(tags.dimensionId, dimensions.id))
+        .all()
+        .map((row) => [formatTagRef(row.dimensionKey, row.tagKey), row.id]),
+    );
+    const existing = refs.filter((ref) => tagIdByRef.has(ref)).map((ref) => tagIdByRef.get(ref)!);
+    const droppedTags = refs.filter((ref) => !tagIdByRef.has(ref));
 
     let slug = `draft-from-audit-${audit.id}`;
     for (let n = 2; tx.select().from(pages).where(eq(pages.slug, slug)).get(); n++) {
@@ -440,13 +453,13 @@ export function promoteAudit(db: Db, auditId: number): PromoteResponse {
       .get().id;
     if (existing.length > 0) {
       tx.insert(pageTags)
-        .values(existing.map((t) => ({ pageId, tagId: t.id })))
+        .values(existing.map((tagId) => ({ pageId, tagId })))
         .run();
     }
     tx.update(auditExplanations)
       .set({ promotedPageId: pageId })
       .where(eq(auditExplanations.id, audit.id))
       .run();
-    return { pageId, created: true };
+    return { pageId, created: true, droppedTags };
   });
 }

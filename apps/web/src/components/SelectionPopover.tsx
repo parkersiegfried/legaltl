@@ -17,8 +17,11 @@ interface Anchor {
 
 const BUTTON_SIZE = 32;
 
-/** The excerpt and viewport position for the current selection, if it is inside `container`. */
-function readSelection(container: HTMLElement | null): Anchor | null {
+/**
+ * The excerpt and viewport position for the current selection, if it is inside `container` (and,
+ * unless `anywhere`, its end is in view).
+ */
+function readSelection(container: HTMLElement | null, { anywhere = false } = {}): Anchor | null {
   const selection = document.getSelection();
   if (!container || !selection || selection.isCollapsed || selection.rangeCount === 0) return null;
   const range = selection.getRangeAt(0);
@@ -29,7 +32,7 @@ function readSelection(container: HTMLElement | null): Anchor | null {
   const last = rects.at(-1) ?? range.getBoundingClientRect();
   const bounds = container.getBoundingClientRect();
   // Hidden while the end of the selection is scrolled out of the viewer.
-  if (last.bottom < bounds.top || last.top > bounds.bottom) return null;
+  if (!anywhere && (last.bottom < bounds.top || last.top > bounds.bottom)) return null;
   // Just after the end of the selection, kept inside the viewer.
   const top = Math.min(Math.max(last.bottom + 4, bounds.top), bounds.bottom - BUTTON_SIZE);
   const left = Math.min(Math.max(last.right + 4, bounds.left), bounds.right - BUTTON_SIZE - 8);
@@ -74,7 +77,8 @@ export function SelectionPopover({ container, disabled, onExplain }: SelectionPo
       // Keep the selection while clicking.
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => {
-        onExplain(anchor.excerpt);
+        // Read the selection again: pages it spans may have rendered their text since it ended.
+        onExplain(readSelection(container, { anywhere: true })?.excerpt ?? anchor.excerpt);
         document.getSelection()?.removeAllRanges();
         setAnchor(null);
       }}

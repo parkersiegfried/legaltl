@@ -1,4 +1,5 @@
-import { Worker } from 'node:worker_threads';
+import { fork } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import type { AppConfig, DocumentKind } from '@legaltl/shared';
 import { z } from 'zod';
 import { abortReason, AppError } from '../errors';
@@ -38,7 +39,7 @@ const workerResultSchema = z.discriminatedUnion('ok', [
   }),
 ]);
 
-const WORKER_URL = new URL('./extractWorker.mjs', import.meta.url);
+const PROCESS_PATH = fileURLToPath(new URL('./extractProcess.mjs', import.meta.url));
 
 export function tooComplexError(): AppError {
   return new AppError(
@@ -77,11 +78,15 @@ export interface ExtractOptions {
 /** Extractions run one at a time, so memory use stays bounded and attributable to one file. */
 let extractionQueue: Promise<unknown> = Promise.resolve();
 
+const MB = 1024 * 1024;
+
 /**
- * Run `task` after every earlier extraction has finished. If `signal` aborts while waiting, the
- * returned promise rejects at once, and the slot is passed on when the earlier work finishes.
+ * Run `task` after every earlier extraction has finished. If `signal` aborts before the task
+ * starts (including before this call), the returned promise rejects at once, and the slot is
+ * passed on when the earlier work finishes.
  */
 function exclusively<T>(task: () => Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal?.aborted) return Promise.reject(abortReason(signal));
   const previous = extractionQueue;
   let release!: () => void;
   const done = new Promise<void>((r) => (release = r));
@@ -92,6 +97,7 @@ function exclusively<T>(task: () => Promise<T>, signal: AbortSignal | undefined)
     void previous.then(() => {
       signal?.removeEventListener('abort', onAbort);
       if (signal?.aborted) {
+        reject(abortReason(signal));
         release();
         return;
       }
@@ -100,15 +106,13 @@ function exclusively<T>(task: () => Promise<T>, signal: AbortSignal | undefined)
   });
 }
 
-const MB = 1024 * 1024;
-const MEMORY_CHECK_MS = 100;
-
 /**
- * Read a document's text and page count in a worker thread (§8.1, §8.2). One extraction runs at
- * a time (others wait their turn). The worker is stopped after `extractTimeoutSeconds`, or when
- * the process grows by more than `extractMemoryMB` while it runs (this also counts pdf.js's
- * decompressed streams, which live outside the V8 heap), so a pathological file is rejected
- * (UPLOAD_TOO_LARGE) instead of blocking the event loop or exhausting memory. XML in a .docx is
+ * Read a document's text and page count in a separate, short-lived process (§8.1, §8.2), so a
+ * pathological file cannot block the event loop or exhaust the server's memory, and all memory
+ * the parsers used is returned to the system afterwards. One extraction runs at a time (others
+ * wait their turn, until the previous process has exited). The process is stopped after
+ * `extractTimeoutSeconds` or when it grows by more than `extractMemoryMB`, and the upload is
+ * rejected as too large or complex (UPLOAD_TOO_LARGE). XML in a .docx is
  * capped at extractMemoryMB / 32 after decompression. Throws UPLOAD_BAD_TYPE for files the
  * parsers cannot read and UPLOAD_TOO_MANY_PAGES above `maxPages` (checked before extraction where
  * the count is known up front).
@@ -118,10 +122,10 @@ export function extractDocument(
   bytes: Uint8Array,
   { limits, signal }: ExtractOptions,
 ): Promise<Extracted> {
-  return exclusively(() => extractInWorker(kind, bytes, { limits, signal }), signal);
+  return exclusively(() => extractInProcess(kind, bytes, { limits, signal }), signal);
 }
 
-function extractInWorker(
+function extractInProcess(
   kind: DocumentKind,
   bytes: Uint8Array,
   { limits, signal }: ExtractOptions,
@@ -131,50 +135,40 @@ function extractInWorker(
       reject(abortReason(signal));
       return;
     }
-    const baselineRss = process.memoryUsage.rss();
-    const worker = new Worker(WORKER_URL, {
-      workerData: {
-        kind,
-        bytes,
-        maxPages: limits.maxPages,
-        wordsPerPage: limits.docxWordsPerPageFallback,
-        maxXmlBytes: Math.floor((limits.extractMemoryMB * 1024 * 1024) / 32),
-      },
-      resourceLimits: { maxOldGenerationSizeMb: limits.extractMemoryMB },
+    const child = fork(PROCESS_PATH, [], {
+      // No loaders or flags from the server's own command line: the script is plain JavaScript.
+      execArgv: [],
+      serialization: 'advanced',
       // Library warnings stay out of the server's output: they can describe document internals.
-      stdout: true,
-      stderr: true,
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     });
-    worker.stdout.resume();
-    worker.stderr.resume();
 
-    let settled = false;
-    const finish = (outcome: () => void) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      clearInterval(memoryCheck);
-      signal?.removeEventListener('abort', onAbort);
-      void worker.terminate();
-      outcome();
+    // The promise settles once the process has exited, so the next extraction never overlaps it.
+    let outcome: (() => void) | null = null;
+    let finished = false;
+    const stopWith = (result: () => void) => {
+      outcome ??= result;
+      child.kill('SIGKILL');
     };
-    const onAbort = () => finish(() => reject(abortReason(signal)));
+    const finish = (fallback: () => void) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      (outcome ?? fallback)();
+    };
+    const onAbort = () => stopWith(() => reject(abortReason(signal)));
     const timer = setTimeout(
-      () => finish(() => reject(tooComplexError())),
+      () => stopWith(() => reject(tooComplexError())),
       limits.extractTimeoutSeconds * 1000,
     );
-    const memoryCheck = setInterval(() => {
-      if (process.memoryUsage.rss() - baselineRss > limits.extractMemoryMB * MB) {
-        finish(() => reject(tooComplexError()));
-      }
-    }, MEMORY_CHECK_MS);
     signal?.addEventListener('abort', onAbort, { once: true });
 
-    worker.once('message', (message: unknown) => {
+    child.once('message', (message: unknown) => {
       const parsed = workerResultSchema.safeParse(message);
-      finish(() => {
+      outcome ??= () => {
         if (!parsed.success) {
-          reject(new Error('Extraction worker returned an invalid message'));
+          reject(new Error('Extraction process returned an invalid message'));
         } else if (parsed.data.ok) {
           resolve({
             text: parsed.data.text,
@@ -186,17 +180,25 @@ function extractInWorker(
         } else {
           reject(rejection(kind, parsed.data.reason));
         }
-      });
+      };
     });
-    worker.once('error', (err: Error & { code?: string }) => {
+    child.once('error', (err) => {
+      stopWith(() => reject(err));
+      // A process that never started emits no 'exit'.
+      if (child.pid === undefined) finish(() => {});
+    });
+    child.once('exit', (code, exitSignal) =>
       finish(() =>
-        reject(
-          err.code === 'ERR_WORKER_OUT_OF_MEMORY' ? tooComplexError() : rejection(kind, 'error'),
-        ),
-      );
-    });
-    worker.once('exit', (code) => {
-      finish(() => reject(new Error(`Extraction worker exited with code ${code}`)));
+        reject(new Error(`Extraction process exited (code ${code}, signal ${exitSignal})`)),
+      ),
+    );
+    child.send({
+      kind,
+      bytes,
+      maxPages: limits.maxPages,
+      wordsPerPage: limits.docxWordsPerPageFallback,
+      maxXmlBytes: Math.floor((limits.extractMemoryMB * MB) / 32),
+      memoryMB: limits.extractMemoryMB,
     });
   });
 }

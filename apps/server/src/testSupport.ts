@@ -74,7 +74,12 @@ export async function makePdf({
   pages = 1,
   lines = ['1. Rent. Tenant shall pay rent on the first day of each month.'],
   textless = false,
-}: { pages?: number; lines?: string[]; textless?: boolean } = {}): Promise<Uint8Array> {
+}: {
+  pages?: number;
+  /** The lines on every page, or per page (0-based). */
+  lines?: string[] | ((page: number) => string[]);
+  textless?: boolean;
+} = {}): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   for (let p = 0; p < pages; p++) {
@@ -83,7 +88,9 @@ export async function makePdf({
       page.drawRectangle({ x: 50, y: 600, width: 400, height: 100, color: rgb(0.2, 0.2, 0.2) });
       continue;
     }
-    lines.forEach((line, i) => page.drawText(line, { x: 50, y: 740 - i * 16, size: 11, font }));
+    (typeof lines === 'function' ? lines(p) : lines).forEach((line, i) =>
+      page.drawText(line, { x: 50, y: 740 - i * 16, size: 11, font }),
+    );
   }
   return doc.save();
 }

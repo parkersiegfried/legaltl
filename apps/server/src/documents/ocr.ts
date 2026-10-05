@@ -77,8 +77,22 @@ export interface OcrEngineOptions {
   tmpRoot?: string;
 }
 
-/** Prefix of the per-run temp directories; `sweepStaleOcrDirs` removes leftovers at startup. */
+/**
+ * Prefix of the per-run temp directories, followed by the server's process ID, so
+ * `sweepStaleOcrDirs` can tell leftovers from directories a running server is still using.
+ */
 export const OCR_DIR_PREFIX = 'legaltl-ocr-';
+const OCR_DIR_NAME = /^legaltl-ocr-(?:(\d+)-)?/;
+
+/** Whether a process with this ID exists (EPERM: it exists but belongs to another user). */
+function processExists(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
 
 /**
  * OCR with `ocrmypdf --skip-text` (§8.3). The PDF is written to a fresh `mkdtemp` directory — the
@@ -88,7 +102,7 @@ export const OCR_DIR_PREFIX = 'legaltl-ocr-';
 export function createOcrEngine({ exec = defaultExec, tmpRoot }: OcrEngineOptions = {}): OcrEngine {
   return {
     async run(pdf, signal) {
-      const dir = await mkdtemp(join(tmpRoot ?? tmpdir(), OCR_DIR_PREFIX));
+      const dir = await mkdtemp(join(tmpRoot ?? tmpdir(), `${OCR_DIR_PREFIX}${process.pid}-`));
       try {
         const input = join(dir, 'input.pdf');
         const output = join(dir, 'output.pdf');
@@ -109,8 +123,8 @@ export function createOcrEngine({ exec = defaultExec, tmpRoot }: OcrEngineOption
 }
 
 /**
- * Delete per-run OCR directories left by a previous server process that stopped mid-OCR. Call it
- * after the server is listening: the fixed localhost port proves no other instance is running.
+ * Delete per-run OCR directories left by server processes that stopped mid-OCR. A directory whose
+ * process is still running (another instance of the server, say on another port) is left alone.
  * Best effort: only directories owned by this user are removed, and a failure is logged, never
  * thrown (startup must not depend on the shared temp directory).
  */
@@ -120,7 +134,10 @@ export async function sweepStaleOcrDirs(
 ): Promise<void> {
   let names: string[];
   try {
-    names = (await readdir(tmpRoot)).filter((name) => name.startsWith(OCR_DIR_PREFIX));
+    names = (await readdir(tmpRoot)).filter((name) => {
+      const match = OCR_DIR_NAME.exec(name);
+      return match !== null && !(match[1] !== undefined && processExists(Number(match[1])));
+    });
   } catch (err) {
     log.warn({ code: (err as NodeJS.ErrnoException).code }, 'could not list the temp directory');
     return;

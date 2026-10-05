@@ -31,7 +31,7 @@ try {
   }
 
   await app.listen({ host: config.server.host, port: config.server.port });
-  // Only now: a second instance would have failed to listen instead of sweeping live OCR dirs.
+  // Removes OCR temp directories left by servers that stopped mid-OCR (running ones are skipped).
   await sweepStaleOcrDirs(logger);
 } catch (err) {
   logger.fatal({ err }, 'server failed to start');

@@ -170,5 +170,10 @@ export const promoteResponseSchema = z.strictObject({
   pageId: z.int(),
   /** False when the record had already been promoted and that draft still exists. */
   created: z.boolean(),
+  /**
+   * The record's tags that are no longer in the vocabulary (deleted or renamed since), so they
+   * were not added to the new draft. Empty when nothing was created.
+   */
+  droppedTags: z.array(z.string()),
 });
 export type PromoteResponse = z.infer<typeof promoteResponseSchema>;

@@ -34,7 +34,7 @@ http://127.0.0.1:5173/admin for the admin area. Check the model connection once 
 | Variable            | Required | What it is                                                                    |
 | ------------------- | -------- | ----------------------------------------------------------------------------- |
 | `ANTHROPIC_API_KEY` | yes\*    | API key for the `anthropic` provider (\*whichever `apiKeyEnv` you configure)  |
-| `ADMIN_PASSWORD`    | yes      | The shared password for `/admin`                                              |
+| `ADMIN_PASSWORD`    | yes      | The shared password for `/admin` (changing it signs admins out)               |
 | `COOKIE_SECRET`     | yes      | ≥ 32 random characters; signs the admin cookie (changing it signs admins out) |
 | `LOG_LEVEL`         | no       | `info` by default. Query text is logged only at `debug`; documents never      |
 | `NODE_ENV`          | no       | `production` for JSON logs; otherwise logs are pretty-printed                 |
@@ -138,7 +138,7 @@ logged and stored with each audit record.
 ## Documents, sessions, and privacy
 
 - The browser renders the file itself; the server validates it (extension and file signature,
-  size, pages), reads its text in a worker thread, and keeps it **only in memory**, in the tab's
+  size, pages), reads its text in a short-lived separate process (sent over a pipe, never a file), and keeps it **only in memory**, in the tab's
   session. One document per session; opening another replaces it.
 - A session lives while its tab sends heartbeats. Closing the tab purges it about 10 s later (a
   reload within that time keeps it, and the document is shown again). Without heartbeats it is
@@ -152,7 +152,9 @@ logged and stored with each audit record.
 ## Admin
 
 Open http://127.0.0.1:5173/admin and sign in with `ADMIN_PASSWORD` from `.env`. A login lasts
-12 hours (signed, httpOnly cookie). The admin area has:
+12 hours (signed, httpOnly cookie); "Sign out" also ends it on the server. If a login ends while
+you edit, saving shows an error with a link to sign in again in a new tab, and your edits stay. The
+admin area has:
 
 - **Pages:** wiki pages filtered by status and scope; the editor has title, slug, scope, status,
   page tags, a Markdown body with live preview, and a tag picker per section (each `## Heading`).

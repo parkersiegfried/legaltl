@@ -24,8 +24,10 @@ export function installTextLayerSelectionFix(container: HTMLElement): () => void
   const reset = () => {
     for (const layer of layers()) {
       const end = endOf(layer);
-      if (end && end.parentElement !== layer) layer.append(end);
       if (end) {
+        // Always back to the end of the layer, as upstream does: the selection handler can also
+        // have moved it between the layer's own children.
+        layer.append(end);
         end.style.width = '';
         end.style.height = '';
         end.style.userSelect = '';

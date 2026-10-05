@@ -1,7 +1,6 @@
 import type { AdminVocabulary, TagUsage } from '@legaltl/shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ErrorNotice } from '../../components/ErrorNotice';
 import { UiError } from '../../lib/api';
 import { adminApi } from '../../lib/adminApi';
 import { useLoad } from '../../lib/useLoad';
@@ -254,7 +253,7 @@ export function Vocabulary() {
         Tags are written <code>dimension_key:tag_key</code>. Keys are lowercase snake_case. The
         classifier sees every tag with its description.
       </p>
-      {error && <ErrorNotice error={error} />}
+      {error && <AdminError error={error} keepPage />}
       {state.status === 'loading' && <p>Loading…</p>}
       {state.status === 'error' && <AdminError error={state.error} />}
       {state.status === 'ok' && (

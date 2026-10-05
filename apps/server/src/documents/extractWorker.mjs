@@ -43,12 +43,51 @@ const isBlank = (line) => line.trim().length === 0;
 const firstContent = (lines) => lines.findIndex((l) => !isBlank(l));
 const lastContent = (lines) => lines.findLastIndex((l) => !isBlank(l));
 
+/** Numbers in this range at page edges are more likely years than page numbers. */
+const isYearLike = (n) => n >= 1900 && n <= 2100;
+
+/**
+ * Which bare edge numbers are page numbers: runs of pages (allowing one page without a number,
+ * such as a full-page image) whose number counts up with the page. A run counts when it has at
+ * least three pages and is not made of year-like values, or when it has two and starts the way
+ * page numbering does (page 1 numbered 1 or 0, as after an unnumbered cover, or numbering that
+ * restarts, as in an exhibit). Runs are judged separately, so an exhibit that restarts at 1 or a
+ * stray number elsewhere does not stop the rest from being recognised.
+ */
+function pageNumberRuns(candidates) {
+  const byOffset = new Map();
+  for (const c of candidates) {
+    const offset = c.value - c.page;
+    if (!byOffset.has(offset)) byOffset.set(offset, []);
+    byOffset.get(offset).push(c);
+  }
+  const strip = [];
+  for (const [offset, group] of byOffset) {
+    let run = [];
+    const close = () => {
+      const longEnough =
+        (run.length >= 3 && !run.some((c) => isYearLike(c.value))) ||
+        (run.length >= 2 && offset <= 1 && run[0].value >= 0);
+      if (longEnough) strip.push(...run);
+      run = [];
+    };
+    for (const c of group) {
+      if (run.length && c.page - run.at(-1).page > 2) close();
+      run.push(c);
+    }
+    close();
+  }
+  return strip;
+}
+
 /**
  * Drop page numbers at the top and bottom of PDF pages: they are page furniture, and a varying
  * "Page 2 of 10" line would otherwise read as a heading that cuts a section in two. Explicit forms
- * are always dropped. A bare number ("7", "7 of 12") is dropped only when it behaves like a page
- * number: on at least two pages, at the same edge, counting up with the pages. Any other number
- * at a page edge (an amount, a year, a clause number) is kept.
+ * are always dropped. A bare number ("7", "7 of 12") is dropped only when it counts up with the
+ * pages at the same edge (see pageNumberRuns). Edge numbers that do not count up with the pages,
+ * such as amounts or a year repeated in a header, are kept. A clause number that happens to sit
+ * alone at the same edge of consecutive pages, counting up with them, cannot be told apart from a
+ * page number and is dropped.
  */
 export function stripPageFurniture(pageTexts) {
   const pages = pageTexts.map((text) => text.split('\n'));
@@ -57,14 +96,13 @@ export function stripPageFurniture(pageTexts) {
       const i = edge(lines);
       if (i !== -1 && EXPLICIT_PAGE_LINE.test(lines[i])) lines.splice(i, 1);
     }
-    const numbered = [];
+    const candidates = [];
     pages.forEach((lines, page) => {
       const i = edge(lines);
       const match = i === -1 ? null : BARE_NUMBER_LINE.exec(lines[i]);
-      if (match) numbered.push({ page, i, offset: Number(match[1]) - page });
+      if (match) candidates.push({ page, i, value: Number(match[1]) });
     });
-    const counting = numbered.length >= 2 && numbered.every((n) => n.offset === numbered[0].offset);
-    if (counting) for (const { page, i } of numbered) pages[page].splice(i, 1);
+    for (const { page, i } of pageNumberRuns(candidates)) pages[page].splice(i, 1);
   }
   return pages.map((lines) => lines.join('\n').trimEnd());
 }
@@ -139,37 +177,48 @@ async function readEntryCapped(file, cap) {
 const decodeXml = (buffer) => buffer.toString('utf8').replace(/^\uFEFF/, '');
 
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+const PACKAGE_REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 /** Parts mammoth reads besides the main document, found through its relationships. */
 const RELATED_PARTS = ['styles', 'numbering', 'footnotes', 'endnotes', 'comments'];
 
-/** The relationships in a .rels part: type and resolved target path (internal targets only). */
-function relationships(relsXml, baseDir) {
+/** The targets of relationships of `type` in a .rels part, read the way mammoth reads them. */
+function relationshipTargets(relsXml, type) {
+  const doc = new DOMParser({ errorHandler: () => {} }).parseFromString(relsXml, 'text/xml');
   const out = [];
-  for (const [, attrs] of relsXml.matchAll(/<(?:\w+:)?Relationship\b([^>]*)>/g)) {
-    const attr = (name) => new RegExp(`\\b${name}="([^"]*)"`).exec(attrs)?.[1];
-    const type = attr('Type');
-    const target = attr('Target');
-    if (!type || !target || attr('TargetMode') === 'External') continue;
-    out.push({ type, path: resolvePartPath(baseDir, target) });
+  for (let node = doc?.documentElement?.firstChild; node; node = node.nextSibling) {
+    if (node.nodeType !== 1 || node.namespaceURI !== PACKAGE_REL) continue;
+    if (node.localName !== 'Relationship' || node.getAttribute('Type') !== type) continue;
+    out.push(node.getAttribute('Target'));
   }
   return out;
 }
 
-function resolvePartPath(baseDir, target) {
-  const parts = (target.startsWith('/') ? target.slice(1) : `${baseDir}${target}`).split('/');
-  const out = [];
-  for (const part of parts) {
-    if (part === '..') out.pop();
-    else if (part !== '.' && part !== '') out.push(part);
+// Part paths joined as mammoth joins them, so both pick the same parts.
+const splitPath = (path) => {
+  const slash = path.lastIndexOf('/');
+  return slash === -1
+    ? { dirname: '', basename: path }
+    : { dirname: path.slice(0, slash), basename: path.slice(slash + 1) };
+};
+const joinPath = (...paths) => {
+  let relevant = [];
+  for (const path of paths.filter(Boolean)) {
+    if (path.startsWith('/')) relevant = [path];
+    else relevant.push(path);
   }
-  return out.join('/');
-}
+  return relevant.join('/');
+};
+const relationshipsPath = (path) => {
+  const { dirname, basename } = splitPath(path);
+  return joinPath(dirname, '_rels', `${basename}.rels`);
+};
 
 /**
  * Read every part text extraction parses, inflating each with a cap so the total stays within
  * `maxXmlBytes`: all .xml/.rels parts, plus the main document and its styles, numbering, notes
- * and comments wherever the package relationships point (mammoth follows those, whatever the
- * part is named). Returns the parts by name and the main document's path.
+ * and comments wherever the package relationships point. mammoth is then given only these parts
+ * (see extractDocx), so nothing it reads was inflated without the cap. Returns the parts by name
+ * and the paths mammoth will use for the main document and its related parts.
  */
 async function readParsedParts(zip, maxXmlBytes) {
   const parts = new Map();
@@ -187,25 +236,30 @@ async function readParsedParts(zip, maxXmlBytes) {
   for (const file of Object.values(zip.files)) {
     if (!file.dir && /\.(?:xml|rels)$/i.test(file.name)) await read(file);
   }
-  const text = (name) => (parts.has(name) ? decodeXml(parts.get(name)) : null);
-  const packageRels = text('_rels/.rels');
-  const mainPath =
-    (packageRels &&
-      relationships(packageRels, '').find((r) => r.type === `${REL}officeDocument`)?.path) ||
-    'word/document.xml';
-  const slash = mainPath.lastIndexOf('/');
-  const dir = slash === -1 ? '' : mainPath.slice(0, slash + 1);
-  const mainRels = text(`${dir}_rels/${mainPath.slice(slash + 1)}.rels`);
-  const related = mainRels
-    ? relationships(mainRels, dir)
-        .filter((r) => RELATED_PARTS.some((name) => r.type === `${REL}${name}`))
-        .map((r) => r.path)
-    : [];
-  for (const path of [mainPath, ...related]) {
-    const file = zip.file(path);
-    if (file) await read(file);
+  /** mammoth's choice: the first relationship target that exists, else the fallback path. */
+  const findPart = async (relsPath, dir, type, fallback) => {
+    const rels = parts.has(relsPath) ? decodeXml(parts.get(relsPath)) : null;
+    for (const target of rels ? relationshipTargets(rels, `${REL}${type}`) : []) {
+      const path = joinPath(dir, target).replace(/^\//, '');
+      const file = zip.file(path);
+      if (file) {
+        await read(file);
+        return path;
+      }
+    }
+    return fallback;
+  };
+  const mainPath = await findPart('_rels/.rels', '', 'officeDocument', 'word/document.xml');
+  const related = {};
+  for (const name of RELATED_PARTS) {
+    related[name] = await findPart(
+      relationshipsPath(mainPath),
+      splitPath(mainPath).dirname,
+      name,
+      `word/${name}.xml`,
+    );
   }
-  return { parts, mainPath };
+  return { parts, mainPath, related };
 }
 
 /** `<Pages>` from docProps/app.xml, or null when absent, zero, or not a plain integer. */
@@ -408,9 +462,10 @@ export function labelNumberedParagraphs(documentXml, numberingXml, stylesXml) {
   const startedNums = new Set();
   let changed = false;
 
-  const paragraphs = doc.getElementsByTagNameNS(W, 'p');
-  for (let i = 0; i < paragraphs.length; i++) {
-    const p = paragraphs[i];
+  // A static copy: xmldom's live list is rebuilt from the whole tree after every insertion, which
+  // made long numbered contracts take minutes.
+  const paragraphs = Array.from(doc.getElementsByTagNameNS(W, 'p'));
+  for (const p of paragraphs) {
     const found = numberingFor(p);
     if (!found) continue;
     const { numId, abstractId, abs, ilvl } = found;
@@ -462,7 +517,7 @@ async function extractDocx(bytes, { maxPages, wordsPerPage, maxXmlBytes }) {
   } catch {
     throw new Rejection('not_docx');
   }
-  const { parts, mainPath } = await readParsedParts(zip, maxXmlBytes);
+  const { parts, mainPath, related } = await readParsedParts(zip, maxXmlBytes);
   if (!parts.has(mainPath)) throw new Rejection('not_docx');
   const text = (name) => (parts.has(name) ? decodeXml(parts.get(name)) : null);
 
@@ -470,20 +525,23 @@ async function extractDocx(bytes, { maxPages, wordsPerPage, maxXmlBytes }) {
   const pages = declaredPages(text('docProps/app.xml'));
   if (pages !== null && pages > maxPages) throw new Rejection('too_many_pages', pages);
 
-  let input = bytes;
-  const numberingXml = text('word/numbering.xml');
+  const numberingXml = text(related.numbering);
   if (numberingXml) {
     const documentXml = text(mainPath);
-    const labeled = labelNumberedParagraphs(documentXml, numberingXml, text('word/styles.xml'));
-    if (labeled !== documentXml) {
-      zip.file(mainPath, labeled);
-      input = await zip.generateAsync({ type: 'nodebuffer', compression: 'STORE' });
-    }
+    const labeled = labelNumberedParagraphs(documentXml, numberingXml, text(related.styles));
+    if (labeled !== documentXml) parts.set(mainPath, Buffer.from(labeled, 'utf8'));
   }
+
+  // mammoth gets a package of only the parts read above, so it never inflates anything else
+  // (images, or a part reached in a way the reading above missed) without the cap.
+  const capped = new JSZip();
+  for (const [name, content] of parts) capped.file(name, content);
+  const input = await capped.generateAsync({ type: 'nodebuffer', compression: 'STORE' });
+  parts.clear();
 
   let raw;
   try {
-    raw = (await mammoth.extractRawText({ buffer: Buffer.from(input) })).value;
+    raw = (await mammoth.extractRawText({ buffer: input })).value;
   } catch {
     throw new Rejection('unreadable');
   }

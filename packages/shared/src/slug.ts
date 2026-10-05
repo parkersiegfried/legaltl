@@ -1,11 +1,22 @@
-import GithubSlugger, { slug } from 'github-slugger';
+import GithubSlugger from 'github-slugger';
 import type { Nodes } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { toString } from 'mdast-util-to-string';
 
-/** Slug for a single string, e.g. a suggested page slug from a title. Does not de-duplicate. */
-export function slugify(text: string): string {
-  return slug(text);
+/**
+ * A suggested page slug for a title, valid for pageSlugSchema: lowercase ASCII letters and digits
+ * in words joined by single hyphens ("Café clause: notice & cure" → "cafe-clause-notice-cure").
+ * Empty when the title has no letters or digits. Heading anchors use parseSections instead.
+ */
+export function pageSlugFromTitle(title: string): string {
+  return title
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(/['\u2019]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 200)
+    .replace(/^-+|-+$/g, '');
 }
 
 export interface Section {

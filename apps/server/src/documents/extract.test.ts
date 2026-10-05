@@ -65,6 +65,8 @@ async function expectCode(promise: Promise<unknown>, code: ErrorCode) {
 }
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const REL_TYPE =
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 
 /** A minimal .docx built from raw WordprocessingML, for numbering cases the docx package can't express. */
 async function rawDocx({
@@ -213,6 +215,23 @@ describe('extractDocument: DOCX automatic numbering', () => {
     ]);
   });
 
+  it('labels long numbered contracts quickly (thousands of clauses)', async () => {
+    const numbering =
+      `<w:abstractNum w:abstractNumId="0">${level(0, 'decimal', '%1.')}${level(1, 'decimal', '%1.%2')}</w:abstractNum>` +
+      '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>';
+    let body = '';
+    for (let n = 1; n <= 2500; n++) {
+      body += para(`Clause ${n}.`, numPr(1)) + para(`Detail of clause ${n}.`, numPr(1, 1));
+    }
+    const started = performance.now();
+    const { text } = await extractDocument('docx', await rawDocx({ body, numbering }), {
+      limits: { ...limits, extractTimeoutSeconds: 20 },
+    });
+    expect(performance.now() - started).toBeLessThan(15_000);
+    expect(text).toContain('2500. Clause 2500.');
+    expect(text).toContain('2500.1 Detail of clause 2500.');
+  }, 30_000);
+
   it('leaves documents without numbering.xml unchanged', async () => {
     const text = await docxText(await rawDocx({ body: para('1. Typed number. Body text.') }));
     expect(text.trim()).toBe('1. Typed number. Body text.');
@@ -251,6 +270,60 @@ describe('extractDocument: PDF page numbers', () => {
     expect((await extractDocument('pdf', amounts, { limits })).text).toBe(
       'Purchase price:\n2500\n\nPurchase price:\n2500',
     );
+  });
+
+  const pageTexts = async (pages: string[][]) =>
+    (
+      await extractDocument(
+        'pdf',
+        await makePdf({ pages: pages.length, lines: (p) => pages[p]! }),
+        {
+          limits,
+        },
+      )
+    ).text.split('\n\n');
+
+  it('keeps years and short counting runs that do not start like page numbers', async () => {
+    expect(
+      await pageTexts([
+        ['2023', 'Revenue'],
+        ['2024', 'Revenue'],
+      ]),
+    ).toEqual(['2023\nRevenue', '2024\nRevenue']);
+    expect(
+      await pageTexts([
+        ['2023', 'A'],
+        ['2024', 'B'],
+        ['2025', 'C'],
+      ]),
+    ).toEqual(['2023\nA', '2024\nB', '2025\nC']);
+    expect(
+      await pageTexts([
+        ['Item', '7'],
+        ['Item', '8'],
+      ]),
+    ).toEqual(['Item\n7', 'Item\n8']);
+  });
+
+  it('drops page numbers per run: an exhibit restarting at 1, or a stray number, does not stop it', async () => {
+    expect(
+      await pageTexts([
+        ['Body', '1'],
+        ['Body', '2'],
+        ['Body', '3'],
+        ['Exhibit A', '1'],
+        ['Exhibit A', '2'],
+      ]),
+    ).toEqual(['Body', 'Body', 'Body', 'Exhibit A', 'Exhibit A']);
+    expect(
+      await pageTexts([
+        ['A', '1'],
+        ['B', '2'],
+        ['Total', '250'],
+        ['D', '4'],
+      ]),
+    ).toEqual(['A', 'B', 'Total\n250', 'D']);
+    expect(await pageTexts([['Cover'], ['A', '1'], ['B', '2']])).toEqual(['Cover', 'A', 'B']);
   });
 
   it('drops bare page numbers that count up with the pages', async () => {
@@ -339,15 +412,28 @@ describe('extractDocument: damaged and hostile files', () => {
     await expect(pending).rejects.toBe(stop);
   });
 
-  it('UPLOAD_TOO_LARGE for a PDF content stream that decompresses past extractMemoryMB', async () => {
-    // pdf.js keeps decoded streams outside the V8 heap, so this is caught by watching the process.
+  it('UPLOAD_TOO_LARGE for a PDF content stream that decompresses past extractMemoryMB, every time', async () => {
+    // pdf.js keeps decoded streams outside the V8 heap, so this is caught by watching the
+    // extraction process's memory. Memory from one attempt must not hide the next one.
     const pdf = await pdfWithInflatingStream(1024 * MB);
     expect(pdf.length).toBeLessThan(3 * MB);
-    await expectCode(
-      extractDocument('pdf', pdf, { limits: { ...limits, extractMemoryMB: 256 } }),
-      'UPLOAD_TOO_LARGE',
-    );
-  }, 60_000);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await expectCode(
+        extractDocument('pdf', pdf, { limits: { ...limits, extractMemoryMB: 256 } }),
+        'UPLOAD_TOO_LARGE',
+      );
+    }
+  }, 90_000);
+
+  it('a signal aborted before the call rejects at once and does not hold the queue', async () => {
+    const controller = new AbortController();
+    const stop = new Error('ticket aborted while the body arrived');
+    controller.abort(stop);
+    await expect(
+      extractDocument('pdf', await makePdf(), { limits, signal: controller.signal }),
+    ).rejects.toBe(stop);
+    expect((await extractDocument('pdf', await makePdf(), { limits })).pageCount).toBe(1);
+  });
 
   it('caps parts the package relationships point at, whatever their name', async () => {
     const zip = await JSZip.loadAsync(await rawDocx({ body: para('Tiny decoy body.') }));
@@ -362,6 +448,45 @@ describe('extractDocument: damaged and hostile files', () => {
     );
     const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
     await expectCode(extractDocument('docx', bytes, { limits: smallMemory }), 'UPLOAD_TOO_LARGE');
+  });
+
+  it.each([
+    ['single-quoted attributes', `Type='${REL_TYPE}' Target='word/main.bin'`],
+    ['spaces around =', `Type = "${REL_TYPE}" Target = "word/main.bin"`],
+    ['an entity in an attribute', `Type="${REL_TYPE}" Target="word/main&#46;bin"`],
+  ])('caps the main part whatever the relationship syntax (%s)', async (_, attributes) => {
+    const zip = await JSZip.loadAsync(await rawDocx({ body: para('Tiny decoy body.') }));
+    zip.file(
+      'word/main.bin',
+      `<w:document xmlns:w="${W_NS}"><w:body>${para('x'.repeat(12 * MB))}</w:body></w:document>`,
+    );
+    zip.file(
+      '_rels/.rels',
+      '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        `<Relationship Id="rId1" ${attributes}/></Relationships>`,
+    );
+    const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+    // 12 MB of XML against an 8 MB cap: small enough that only the cap, not the memory
+    // limit, rejects it.
+    await expectCode(
+      extractDocument('docx', bytes, { limits: { ...limits, extractMemoryMB: 256 } }),
+      'UPLOAD_TOO_LARGE',
+    );
+  });
+
+  it('reads a main part named through relationships when it is within the cap', async () => {
+    const zip = await JSZip.loadAsync(await rawDocx({ body: para('Tiny decoy body.') }));
+    zip.file(
+      'word/main.bin',
+      `<w:document xmlns:w="${W_NS}"><w:body>${para('The real body.')}</w:body></w:document>`,
+    );
+    zip.file(
+      '_rels/.rels',
+      '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        `<Relationship Id="rId1" Type='${REL_TYPE}' Target='word/main.bin'/></Relationships>`,
+    );
+    const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+    expect((await docxText(bytes)).trim()).toBe('The real body.');
   });
 
   it('runs one extraction at a time; a cancelled waiting one rejects at once without blocking', async () => {

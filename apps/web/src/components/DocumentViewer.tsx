@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Document, Page } from 'react-pdf';
 import 'react-pdf/dist/Page/TextLayer.css';
 import '../lib/pdfWorker';
@@ -30,6 +30,8 @@ export interface DocumentViewerProps {
 /** US Letter aspect ratio, for page placeholders before a page renders. */
 const PAGE_RATIO = 11 / 8.5;
 const MAX_PAGE_WIDTH = 900;
+/** Pages never get narrower than this; a narrower viewer scrolls sideways instead. */
+const MIN_PAGE_WIDTH = 240;
 
 function useWidth(element: HTMLElement | null): number {
   const [width, setWidth] = useState(0);
@@ -51,15 +53,19 @@ const RENDER_MARGIN = '1500px 0px';
  * A PDF page that renders (canvas and text layer) only while it is within RENDER_MARGIN of the
  * visible part of the viewer, and is unmounted again when it scrolls far away, so memory stays
  * bounded on long documents. The placeholder keeps the page's real size so scrolling is stable.
+ * A `pinned` page (part of the current selection) keeps its text layer wherever it is, so a long
+ * highlight never loses the text it started in; only its canvas is dropped when far away.
  */
-function LazyPage({
+const LazyPage = memo(function LazyPage({
   pageNumber,
   width,
   root,
+  pinned,
 }: {
   pageNumber: number;
   width: number;
   root: HTMLElement;
+  pinned: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
@@ -84,10 +90,11 @@ function LazyPage({
       style={{ width, height: Math.round(width * ratio) }}
       data-page-number={pageNumber}
     >
-      {near && (
+      {(near || pinned) && (
         <Page
           pageNumber={pageNumber}
           width={width}
+          renderMode={near ? 'canvas' : 'none'}
           renderTextLayer
           renderAnnotationLayer={false}
           onLoadSuccess={(page) => setRatio(page.originalHeight / page.originalWidth)}
@@ -95,11 +102,42 @@ function LazyPage({
       )}
     </div>
   );
+});
+
+type PageRange = readonly [first: number, last: number];
+
+/**
+ * The pages the current selection starts and ends in, and every page between, while the
+ * selection is in `root`. Those pages stay mounted so the selected text stays in the document.
+ */
+function useSelectedPages(root: HTMLElement): PageRange | null {
+  const [range, setRange] = useState<PageRange | null>(null);
+  useEffect(() => {
+    const pageOf = (node: Node | null): number | null => {
+      const element = node instanceof Element ? node : (node?.parentElement ?? null);
+      const page = element?.closest<HTMLElement>('[data-page-number]');
+      return page && root.contains(page) ? Number(page.dataset.pageNumber) : null;
+    };
+    const onSelectionChange = () => {
+      const selection = document.getSelection();
+      const ends = [
+        pageOf(selection?.anchorNode ?? null),
+        pageOf(selection?.focusNode ?? null),
+      ].filter((n) => n !== null);
+      const next: PageRange | null =
+        ends.length === 0 ? null : [Math.min(...ends), Math.max(...ends)];
+      setRange((prev) => (prev?.[0] === next?.[0] && prev?.[1] === next?.[1] ? prev : next));
+    };
+    document.addEventListener('selectionchange', onSelectionChange);
+    return () => document.removeEventListener('selectionchange', onSelectionChange);
+  }, [root]);
+  return range;
 }
 
 function PdfView({ file, width, root }: { file: Blob; width: number; root: HTMLElement }) {
   const [numPages, setNumPages] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const selected = useSelectedPages(root);
   useEffect(() => installTextLayerSelectionFix(root), [root]);
   if (error) return <p className={styles.message}>{error}</p>;
   return (
@@ -111,7 +149,13 @@ function PdfView({ file, width, root }: { file: Blob; width: number; root: HTMLE
     >
       {width > 0 &&
         Array.from({ length: numPages }, (_, i) => (
-          <LazyPage key={i + 1} pageNumber={i + 1} width={width} root={root} />
+          <LazyPage
+            key={i + 1}
+            pageNumber={i + 1}
+            width={width}
+            root={root}
+            pinned={selected !== null && i + 1 >= selected[0] && i + 1 <= selected[1]}
+          />
         ))}
     </Document>
   );
@@ -125,7 +169,10 @@ export function DocumentViewer({
   onExplain,
 }: DocumentViewerProps) {
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
-  const width = Math.min(useWidth(scrollElement) - 32, MAX_PAGE_WIDTH);
+  const measured = useWidth(scrollElement);
+  // 0 until measured, so pages are not laid out at a guessed width.
+  const width =
+    measured > 0 ? Math.max(Math.min(measured - 32, MAX_PAGE_WIDTH), MIN_PAGE_WIDTH) : 0;
 
   let content: React.ReactNode;
   if (state.status === 'empty') {

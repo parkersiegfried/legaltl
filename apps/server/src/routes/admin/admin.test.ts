@@ -5,6 +5,7 @@ import {
   auditListSchema,
   type ErrorCode,
   type PageInput,
+  type PromoteResponse,
 } from '@legaltl/shared';
 import { eq } from 'drizzle-orm';
 import type { InjectOptions } from 'fastify';
@@ -140,12 +141,33 @@ describe('admin auth', () => {
     expectError(await call('GET', '/api/admin/me'), 'UNAUTHORIZED', 401);
   });
 
-  it('logout clears the cookie', async () => {
-    const { login, call } = setup();
+  it('logout clears the cookie and ends that login on the server (a copy stops working)', async () => {
+    const { login, call, setCookie } = setup();
     await login();
     const res = await call('POST', '/api/admin/logout');
     expect(res.statusCode).toBe(204);
     expect(String(res.headers['set-cookie'])).toMatch(/Expires=Thu, 01 Jan 1970/);
+    // The client kept a copy of the cookie (call() still sends it).
+    expectError(await call('GET', '/api/admin/me'), 'UNAUTHORIZED', 401);
+    await login();
+    expect((await call('GET', '/api/admin/me')).statusCode).toBe(200);
+    setCookie('');
+  });
+
+  it('changing ADMIN_PASSWORD ends existing logins', async () => {
+    const { login, raw } = setup();
+    const res = await login();
+    const cookie = String(res.headers['set-cookie']).split(';')[0]!;
+    const rotated = buildApp({
+      config: testConfig(),
+      logger: captureLogs().logger,
+      db,
+      providers: { classifier: new MockProvider(), generator: new MockProvider() },
+      admin: { ...TEST_ADMIN, password: `${TEST_ADMIN.password}-new` },
+    });
+    const me = await rotated.inject({ method: 'GET', url: '/api/admin/me', headers: { cookie } });
+    expectError(me, 'UNAUTHORIZED', 401);
+    expect(raw()).not.toContain(TEST_ADMIN.password);
   });
 });
 
@@ -341,8 +363,9 @@ describe('promote to draft', () => {
     const auditId = audit('clause', ['clause_type:severability', 'clause_type:deleted_tag']);
     const res = await call('POST', `/api/admin/audit/${auditId}/promote`);
     expect(res.statusCode).toBe(201);
-    const { pageId, created } = res.json<{ pageId: number; created: boolean }>();
+    const { pageId, created, droppedTags } = res.json<PromoteResponse>();
     expect(created).toBe(true);
+    expect(droppedTags).toEqual(['clause_type:deleted_tag']);
     const page = adminPageSchema.parse((await call('GET', `/api/admin/pages/${pageId}`)).json());
     expect(page).toMatchObject({
       status: 'draft',
@@ -356,6 +379,30 @@ describe('promote to draft', () => {
     expect(row?.promotedPageId).toBe(pageId);
   });
 
+  it('reports tags renamed since the audit as dropped', async () => {
+    const { login, call } = setup();
+    await login();
+    const auditId = audit('clause', ['clause_type:severability']);
+    const vocabulary = adminVocabularySchema.parse(
+      (await call('GET', '/api/admin/vocabulary')).json(),
+    );
+    const severability = vocabulary.dimensions
+      .flatMap((d) => d.tags)
+      .find((t) => t.key === 'severability')!;
+    const renamed = await call('PUT', `/api/admin/tags/${severability.id}`, {
+      key: 'severance',
+      label: severability.label,
+      description: severability.description,
+    });
+    expect(renamed.statusCode).toBe(204);
+    const res = (await call('POST', `/api/admin/audit/${auditId}/promote`)).json<PromoteResponse>();
+    expect(res.droppedTags).toEqual(['clause_type:severability']);
+    const page = adminPageSchema.parse(
+      (await call('GET', `/api/admin/pages/${res.pageId}`)).json(),
+    );
+    expect(page.tags).toEqual([]);
+  });
+
   it('promoting again returns the existing draft; after it is deleted, a new one', async () => {
     const { login, call } = setup();
     await login();
@@ -365,7 +412,7 @@ describe('promote to draft', () => {
     }>();
     const again = await call('POST', `/api/admin/audit/${auditId}/promote`);
     expect(again.statusCode).toBe(200);
-    expect(again.json()).toEqual({ pageId: first.pageId, created: false });
+    expect(again.json()).toEqual({ pageId: first.pageId, created: false, droppedTags: [] });
     await call('DELETE', `/api/admin/pages/${first.pageId}`);
     const third = (await call('POST', `/api/admin/audit/${auditId}/promote`)).json<{
       pageId: number;
@@ -376,7 +423,60 @@ describe('promote to draft', () => {
   });
 });
 
+describe('admin pages: anchors that are names of object properties', () => {
+  it('saves and reloads section tags under a "## Constructor" heading', async () => {
+    const { login, call } = setup();
+    await login();
+    const input: PageInput = {
+      slug: 'ctor',
+      title: 'Ctor',
+      scope: 'clause',
+      status: 'published',
+      bodyMd: '## Constructor\n\nText.\n\n## To String\n\nMore.\n\n## hasOwnProperty\n\nMore.',
+      tags: ['clause_type:severability'],
+      sectionTags: {
+        constructor: ['contract_type:lease'],
+        hasownproperty: ['contract_type:employment'],
+      },
+    };
+    const created = await call('POST', '/api/admin/pages', input);
+    expect(created.statusCode).toBe(201);
+    const { id } = adminPageSchema.parse(created.json());
+    const loaded = adminPageSchema.parse((await call('GET', `/api/admin/pages/${id}`)).json());
+    expect(loaded.sectionTags).toEqual({
+      constructor: ['contract_type:lease'],
+      hasownproperty: ['contract_type:employment'],
+    });
+  });
+});
+
 describe('audit list', () => {
+  it('truncates previews by characters, never inside an emoji', async () => {
+    const { login, call } = setup();
+    await login();
+    const insert = (queryText: string) =>
+      db
+        .insert(auditExplanations)
+        .values({
+          requestId: queryText.slice(0, 8),
+          source: 'chat',
+          intent: 'general',
+          queryText,
+          tagsJson: '[]',
+          classifierModel: 'c',
+          generatorModel: 'g',
+          promptVersionsJson: '{}',
+          outputMd: 'out',
+        })
+        .run();
+    insert('🙂'.repeat(100));
+    insert(`a${'🙂'.repeat(130)}`);
+    const { items } = auditListSchema.parse((await call('GET', '/api/admin/audit')).json());
+    const previews = items.map((i) => i.queryPreview);
+    expect(previews).toContain('🙂'.repeat(100));
+    expect(previews).toContain(`a${'🙂'.repeat(119)}…`);
+  });
+
   it('filters by date range and intent, newest first, with paging', async () => {
     const { login, call } = setup();
     await login();
