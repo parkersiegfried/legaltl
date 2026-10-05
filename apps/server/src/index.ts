@@ -1,6 +1,6 @@
 import dotenv from 'dotenv';
 import { buildApp } from './app';
-import { DEFAULT_ENV_PATH, loadConfig, resolveDatabasePath } from './config';
+import { DEFAULT_ENV_PATH, loadAdminSecrets, loadConfig, resolveDatabasePath } from './config';
 import { closeDatabase, openDatabase } from './db/client';
 import { runMigrations } from './db/migrate';
 import { detectOcr, sweepStaleOcrDirs } from './documents/ocr';
@@ -16,12 +16,13 @@ const logger = createLogger({
 
 try {
   const config = loadConfig();
+  const admin = loadAdminSecrets();
   const providers = createModelProviders(config);
   const db = openDatabase(resolveDatabasePath(config));
   runMigrations(db);
   await sweepStaleOcrDirs(logger);
   const ocr = await detectOcr(config.ocr.enabled, { log: logger });
-  const app = buildApp({ config, logger, db, providers, ocr });
+  const app = buildApp({ config, logger, db, providers, ocr, admin });
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.once(signal, () => {

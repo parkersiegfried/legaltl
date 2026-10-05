@@ -32,6 +32,12 @@ export function captureLogs(): { logger: Logger; lines: LogLine[]; raw: () => st
   };
 }
 
+/** Admin secrets for tests (buildApp's `admin` option). */
+export const TEST_ADMIN = {
+  password: 'test admin password',
+  cookieSecret: 'test-cookie-secret-that-is-long-enough-0123456789',
+};
+
 /** A valid config using the mock provider for both models, with top-level sections overridden. */
 export function testConfig(overrides: Record<string, unknown> = {}): AppConfig {
   return parseConfig({

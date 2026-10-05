@@ -54,6 +54,22 @@ cut off at `maxOutputTokens`, the user gets `GENERATOR_REFUSED` or `GENERATOR_OU
 nothing is audited. Prompts are versioned files in `apps/server/src/prompts/`; the versions used are
 logged and stored with each audit record.
 
+## Admin
+
+Open http://127.0.0.1:5173/admin and sign in with `ADMIN_PASSWORD` from `.env`. A login lasts
+12 hours (signed, httpOnly cookie). The admin area has:
+
+- **Pages:** wiki pages filtered by status and scope; the editor has title, slug, scope, status,
+  page tags, a Markdown body with live preview, and a tag picker per section (each `## Heading`).
+  When a heading is renamed, its section tags are flagged; remap or remove them before saving.
+  Only published pages are served and matched.
+- **Vocabulary:** dimensions and tags (keys are `lowercase_snake_case`; descriptions are shown to
+  the classifier). A tag used by a page or section cannot be deleted; the list shows where it is
+  used.
+- **Audit log:** every generated explanation, filtered by date and intent. "Promote to draft"
+  creates a draft page from the explanation (titled "Draft from audit #N"; scope and the audit's
+  still-existing tags carried over) and opens it in the editor.
+
 ## Scanned PDFs (optional OCR)
 
 PDFs without a text layer are rejected with `PDF_NO_TEXT_LAYER` unless local OCR is installed:

@@ -9,6 +9,8 @@ import type { ModelProvider } from './models/provider';
 import type { OcrEngine } from './documents/ocr';
 import type { SessionDocuments } from './pipeline/query';
 import { healthRoutes } from './routes/health';
+import { adminRoutes } from './routes/admin';
+import type { AdminSecrets } from './routes/admin/auth';
 import { queryRoutes } from './routes/query';
 import { sessionRoutes } from './routes/session';
 import { wikiRoutes } from './routes/wiki';
@@ -41,6 +43,8 @@ export interface BuildAppOptions {
   store?: SessionStore;
   /** Document lookup for queries. Defaults to the session store; tests may stub it. */
   sessions?: SessionDocuments;
+  /** Admin password and cookie secret. Without them the admin API is not served. */
+  admin?: AdminSecrets;
 }
 
 export function buildApp({
@@ -51,6 +55,7 @@ export function buildApp({
   ocr = null,
   store = new SessionStore({ settings: config.session, log: logger }),
   sessions = store,
+  admin,
 }: BuildAppOptions) {
   const app = fastify({
     loggerInstance: logger,
@@ -97,6 +102,7 @@ export function buildApp({
   void app.register(healthRoutes, { prefix: '/api' });
   void app.register(sessionRoutes, { prefix: '/api', config, store, ocr });
   void app.register(wikiRoutes, { prefix: '/api', db });
+  if (admin) void app.register(adminRoutes, { prefix: '/api/admin', db, secrets: admin });
   void app.register(queryRoutes, {
     prefix: '/api',
     deps: { config, db, providers, sessions },

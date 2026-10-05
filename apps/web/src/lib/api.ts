@@ -50,7 +50,8 @@ function errorFromResponse(res: Response, body: unknown): UiError {
   );
 }
 
-async function request<S extends z.ZodType>(
+/** Fetch an API route and validate its JSON with `schema`; API errors become UiError. */
+export async function request<S extends z.ZodType>(
   path: string,
   init: RequestInit,
   schema: S,

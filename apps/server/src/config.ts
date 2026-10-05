@@ -49,3 +49,24 @@ export function loadConfig(path: string = DEFAULT_CONFIG_PATH): AppConfig {
 
   return parseConfig(raw, path);
 }
+
+const adminSecretsSchema = z.object({
+  ADMIN_PASSWORD: z.string().min(1, 'is required (the shared admin password)'),
+  COOKIE_SECRET: z
+    .string()
+    .min(32, 'must be at least 32 characters (a long random string signs the admin cookie)'),
+});
+
+/** ADMIN_PASSWORD and COOKIE_SECRET from the environment (.env). Throws ConfigError if missing. */
+export function loadAdminSecrets(env: NodeJS.ProcessEnv = process.env): {
+  password: string;
+  cookieSecret: string;
+} {
+  const result = adminSecretsSchema.safeParse(env);
+  if (!result.success) {
+    throw new ConfigError(`Invalid admin settings in .env:\n${z.prettifyError(result.error)}`, {
+      cause: result.error,
+    });
+  }
+  return { password: result.data.ADMIN_PASSWORD, cookieSecret: result.data.COOKIE_SECRET };
+}

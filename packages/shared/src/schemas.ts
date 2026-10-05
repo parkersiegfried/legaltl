@@ -17,6 +17,10 @@ export const ERROR_CODES = [
   'GENERATOR_REFUSED',
   'GENERATOR_OUTPUT_TRUNCATED',
   'OCR_FAILED',
+  'UNAUTHORIZED',
+  'IN_USE',
+  'ALREADY_EXISTS',
+  'ORPHANED_SECTION_TAGS',
 ] as const;
 
 export const errorCodeSchema = z.enum(ERROR_CODES);
