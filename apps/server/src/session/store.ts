@@ -31,6 +31,8 @@ export type PurgeReason = 'expired' | 'closed' | 'shutdown';
 export interface UploadTicket {
   sessionId: string;
   seq: number;
+  /** Aborted when the session is purged or a newer upload is committed: stop extracting. */
+  signal: AbortSignal;
 }
 
 interface Session {
@@ -42,6 +44,8 @@ interface Session {
   job: AbortController | null;
   uploadSeq: number;
   committedSeq: number;
+  /** Uploads begun but not yet committed or ended, by seq. */
+  pending: Map<number, AbortController>;
 }
 
 export interface SessionStoreOptions {
@@ -86,6 +90,7 @@ export class SessionStore implements SessionDocuments {
       job: null,
       uploadSeq: 0,
       committedSeq: 0,
+      pending: new Map(),
     });
     this.log.info({ sessionId: id }, 'session.created');
     return id;
@@ -122,6 +127,8 @@ export class SessionStore implements SessionDocuments {
     clearTimeout(session.expiryTimer);
     if (session.closeTimer) clearTimeout(session.closeTimer);
     session.job?.abort();
+    for (const upload of session.pending.values()) upload.abort();
+    session.pending.clear();
     this.sessions.delete(sessionId);
     this.log.info({ sessionId, reason }, 'session.purged');
   }
@@ -162,12 +169,19 @@ export class SessionStore implements SessionDocuments {
     return document === undefined ? undefined : (document?.text ?? null);
   }
 
-  /** Start an upload. Nothing changes until the upload is committed. */
+  /** Start an upload. Nothing changes until the upload is committed. Call `endUpload` after. */
   beginUpload(sessionId: string): UploadTicket | undefined {
     const session = this.sessions.get(sessionId);
     if (!session) return undefined;
     session.uploadSeq += 1;
-    return { sessionId, seq: session.uploadSeq };
+    const controller = new AbortController();
+    session.pending.set(session.uploadSeq, controller);
+    return { sessionId, seq: session.uploadSeq, signal: controller.signal };
+  }
+
+  /** Forget an upload that finished (committed or not). */
+  endUpload(ticket: UploadTicket): void {
+    this.sessions.get(ticket.sessionId)?.pending.delete(ticket.seq);
   }
 
   /**
@@ -182,6 +196,13 @@ export class SessionStore implements SessionDocuments {
     const session = this.sessions.get(ticket.sessionId);
     if (!session || ticket.seq < session.committedSeq) return false;
     session.job?.abort();
+    // Older uploads still being read can no longer be committed: stop their work.
+    for (const [seq, upload] of session.pending) {
+      if (seq < ticket.seq) {
+        upload.abort();
+        session.pending.delete(seq);
+      }
+    }
     const replaced = session.state.status !== 'empty';
     session.committedSeq = ticket.seq;
     session.state = state;

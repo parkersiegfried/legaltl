@@ -14,7 +14,14 @@ providers:
 classifier: { documentHeadChars: 8000 }
 query: { maxTextChars: 20000 } # longest question or highlighted excerpt
 generator: { excerptContextChars: 3000, maxDocumentTokens: 150000, chunkTokens: 20000 }
-uploads: { maxFileSizeMB: 100, maxPages: 400, docxWordsPerPageFallback: 500 }
+# extractTimeoutSeconds / extractMemoryMB bound the worker that reads an upload's text; a file that
+# exceeds either is rejected as too large or complex (UPLOAD_TOO_LARGE).
+uploads:
+  maxFileSizeMB: 100
+  maxPages: 400
+  docxWordsPerPageFallback: 500
+  extractTimeoutSeconds: 60
+  extractMemoryMB: 1024
 ocr: { enabled: auto } # auto | true | false
 session: { heartbeatSeconds: 30, expireAfterSeconds: 90, closeGraceSeconds: 10 }
 database: { path: data/legaltl.sqlite } # relative to the repo root; never holds documents

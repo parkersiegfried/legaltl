@@ -175,3 +175,34 @@ describe('SessionStore documents', () => {
     expect(store.finishProcessing(ticket, { status: 'ready', document: doc() })).toBe(false);
   });
 });
+
+describe('SessionStore upload cancellation', () => {
+  it('a committed upload aborts older uploads that are still being read', () => {
+    const { store } = setup();
+    const id = store.create();
+    const older = store.beginUpload(id)!;
+    const newer = store.beginUpload(id)!;
+    store.commitUpload(newer, { status: 'ready', document: doc('newer') });
+    expect(older.signal.aborted).toBe(true);
+    expect(newer.signal.aborted).toBe(false);
+  });
+
+  it('a newer upload that is rejected does not abort an older one', () => {
+    const { store } = setup();
+    const id = store.create();
+    const older = store.beginUpload(id)!;
+    const newer = store.beginUpload(id)!;
+    store.endUpload(newer);
+    expect(older.signal.aborted).toBe(false);
+    expect(store.commitUpload(older, { status: 'ready', document: doc('older') })).not.toBe(false);
+    expect(store.getDocumentText(id)).toBe('older');
+  });
+
+  it('purging a session aborts uploads still being read', () => {
+    const { store } = setup();
+    const id = store.create();
+    const ticket = store.beginUpload(id)!;
+    store.purge(id, 'closed');
+    expect(ticket.signal.aborted).toBe(true);
+  });
+});

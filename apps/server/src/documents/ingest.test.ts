@@ -128,6 +128,14 @@ describe('ingestUpload: accepted documents', () => {
     expect(lines).toContainEqual(expect.objectContaining({ pageCountMethod: 'word_count' }));
   });
 
+  it('DOCX <Pages>0</Pages> is treated as missing and falls back to the word count', async () => {
+    const bytes = await makeDocx({ paragraphs: ['One two three.'], appXmlPages: 0 });
+    const { deps: d, lines } = deps();
+    const result = await ingestUpload({ filename: 'a.docx', bytes }, d);
+    expect(result).toMatchObject({ status: 'ready', document: { pageCount: 1 } });
+    expect(lines).toContainEqual(expect.objectContaining({ pageCountMethod: 'word_count' }));
+  });
+
   it('a scanned PDF needs OCR when an engine is available', async () => {
     const bytes = await makePdf({ pages: 2, textless: true });
     const result = await ingestUpload({ filename: 'a.pdf', bytes }, deps({ ocr: fakeOcr }).deps);
@@ -155,7 +163,7 @@ describe('completeOcr', () => {
     const document = await completeOcr(
       await makePdf({ textless: true }),
       { run: async () => ocrPdf },
-      { log: deps().deps.log },
+      { limits, log: deps().deps.log },
     );
     expect(document).toMatchObject({ kind: 'pdf', pageCount: 1, ocr: true });
     expect(document.text).toBe('Recognized clause text.');
@@ -165,7 +173,7 @@ describe('completeOcr', () => {
   it('PDF_NO_TEXT_LAYER when OCR finds no text', async () => {
     const blank = await makePdf({ textless: true });
     await expectCode(
-      completeOcr(blank, { run: async () => blank }, { log: deps().deps.log }),
+      completeOcr(blank, { run: async () => blank }, { limits, log: deps().deps.log }),
       'PDF_NO_TEXT_LAYER',
     );
   });

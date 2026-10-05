@@ -15,6 +15,7 @@
     "@anthropic-ai/sdk": "^0.131.0",
     "@fastify/multipart": "^10.1.2",
     "@legaltl/shared": "workspace:*",
+    "@xmldom/xmldom": "^0.8.15",
     "better-sqlite3": "^13.0.3",
     "dotenv": "^18.0.5",
     "drizzle-orm": "^0.45.3",

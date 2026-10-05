@@ -1,24 +1,70 @@
-import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import type { AppConfig } from '@legaltl/shared';
-import { AppError, ConfigError } from '../errors';
+import { abortReason, AppError, ConfigError } from '../errors';
 import type { PipelineLogger } from '../pipeline/stageLog';
 
 export const OCR_BINARY = 'ocrmypdf';
 
-/** Runs a binary; rejects on a non-zero exit. Injected so tests never spawn a process. */
-export type ExecFn = (
-  file: string,
-  args: string[],
-  options: { signal?: AbortSignal },
-) => Promise<unknown>;
+export interface ExecOptions {
+  signal?: AbortSignal;
+  env?: NodeJS.ProcessEnv;
+}
 
-const execFileAsync = promisify(execFile);
-export const defaultExec: ExecFn = (file, args, { signal }) =>
-  execFileAsync(file, args, { signal, maxBuffer: 1024 * 1024 });
+/** Runs a binary to completion; rejects on a non-zero exit. Injected so tests can fake it. */
+export type ExecFn = (file: string, args: string[], options: ExecOptions) => Promise<void>;
+
+/** Time between SIGINT (ocrmypdf cleans up on it) and SIGKILL when a job is cancelled. */
+const KILL_GRACE_MS = 5000;
+
+/**
+ * Spawn `file` in its own process group with no stdio, so cancelling stops ocrmypdf and the
+ * tesseract/ghostscript processes it starts, and chatty output cannot fail the run. Settles only
+ * after the process has exited, so the caller can then delete the files it used.
+ */
+export const defaultExec: ExecFn = (file, args, { signal, env }) =>
+  new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortReason(signal));
+      return;
+    }
+    const child = spawn(file, args, { env, detached: true, stdio: 'ignore' });
+    let killTimer: NodeJS.Timeout | undefined;
+    const killGroup = (sig: NodeJS.Signals) => {
+      if (child.pid === undefined) return;
+      try {
+        process.kill(-child.pid, sig);
+      } catch {
+        // The group has already exited.
+      }
+    };
+    const onAbort = () => {
+      killGroup('SIGINT');
+      killTimer = setTimeout(() => killGroup('SIGKILL'), KILL_GRACE_MS);
+    };
+    const cleanup = () => {
+      clearTimeout(killTimer);
+      signal?.removeEventListener('abort', onAbort);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    child.once('error', (err) => {
+      cleanup();
+      reject(err);
+    });
+    child.once('close', (code, sig) => {
+      cleanup();
+      if (signal?.aborted) {
+        killGroup('SIGKILL'); // anything in the group that outlived ocrmypdf
+        reject(abortReason(signal));
+      } else if (code === 0) {
+        resolve();
+      } else {
+        reject(new Error(`${file} exited with ${code ?? sig}`));
+      }
+    });
+  });
 
 export interface OcrEngine {
   /** OCR a scanned PDF and return the PDF with a text layer. Throws OCR_FAILED. */
@@ -31,19 +77,24 @@ export interface OcrEngineOptions {
   tmpRoot?: string;
 }
 
+/** Prefix of the per-run temp directories; `sweepStaleOcrDirs` removes leftovers at startup. */
+export const OCR_DIR_PREFIX = 'legaltl-ocr-';
+
 /**
  * OCR with `ocrmypdf --skip-text` (§8.3). The PDF is written to a fresh `mkdtemp` directory — the
  * only place a document ever touches disk — which is deleted in `finally`, whatever happens.
+ * ocrmypdf's own work files (page images, OCR text) go there too, via TMPDIR.
  */
 export function createOcrEngine({ exec = defaultExec, tmpRoot }: OcrEngineOptions = {}): OcrEngine {
   return {
     async run(pdf, signal) {
-      const dir = await mkdtemp(join(tmpRoot ?? tmpdir(), 'legaltl-ocr-'));
+      const dir = await mkdtemp(join(tmpRoot ?? tmpdir(), OCR_DIR_PREFIX));
       try {
         const input = join(dir, 'input.pdf');
         const output = join(dir, 'output.pdf');
         await writeFile(input, pdf, { mode: 0o600 });
-        await exec(OCR_BINARY, ['--skip-text', '--quiet', input, output], { signal });
+        const env = { ...process.env, TMPDIR: dir, TMP: dir, TEMP: dir };
+        await exec(OCR_BINARY, ['--skip-text', '--quiet', input, output], { signal, env });
         return new Uint8Array(await readFile(output));
       } catch (err) {
         // ocrmypdf's stderr is not passed on: keep the cause for debugging, but out of the message.
@@ -58,8 +109,25 @@ export function createOcrEngine({ exec = defaultExec, tmpRoot }: OcrEngineOption
 }
 
 /**
- * Decide at startup whether OCR is available (§8.3). `auto` uses ocrmypdf when installed; `true`
- * requires it (CONFIG_INVALID otherwise); `false` disables OCR. Logs the outcome.
+ * Delete per-run OCR directories left by a previous server process that stopped mid-OCR. Only one
+ * server runs per machine (it binds a fixed localhost port), so none of them are in use.
+ */
+export async function sweepStaleOcrDirs(
+  log: PipelineLogger,
+  tmpRoot: string = tmpdir(),
+): Promise<void> {
+  const stale = (await readdir(tmpRoot)).filter((name) => name.startsWith(OCR_DIR_PREFIX));
+  await Promise.all(stale.map((name) => rm(join(tmpRoot, name), { recursive: true, force: true })));
+  if (stale.length > 0) log.info({ count: stale.length }, 'removed stale OCR temp directories');
+}
+
+/** Programs OCR needs: ocrmypdf and the OCR engine and PDF renderer it runs. */
+export const OCR_PROGRAMS = [OCR_BINARY, 'tesseract', 'gs'] as const;
+
+/**
+ * Decide at startup whether OCR is available (§8.3): ocrmypdf, tesseract and Ghostscript must all
+ * run. `auto` uses OCR when they do; `true` requires them (CONFIG_INVALID otherwise); `false`
+ * disables OCR. Logs the outcome.
  */
 export async function detectOcr(
   mode: AppConfig['ocr']['enabled'],
@@ -69,17 +137,18 @@ export async function detectOcr(
     log.info({ ocr: false }, 'OCR disabled in config');
     return null;
   }
-  let installed = true;
-  try {
-    await exec(OCR_BINARY, ['--version'], {});
-  } catch {
-    installed = false;
-  }
-  if (!installed) {
-    if (mode === true) {
-      throw new ConfigError(`ocr.enabled is true but ${OCR_BINARY} was not found on PATH`);
+  const missing: string[] = [];
+  for (const program of OCR_PROGRAMS) {
+    try {
+      await exec(program, ['--version'], {});
+    } catch {
+      missing.push(program);
     }
-    log.info({ ocr: false }, `OCR unavailable: ${OCR_BINARY} not found; scanned PDFs are rejected`);
+  }
+  if (missing.length > 0) {
+    const detail = `${missing.join(', ')} did not run (not installed or not on PATH)`;
+    if (mode === true) throw new ConfigError(`ocr.enabled is true but ${detail}`);
+    log.info({ ocr: false, missing }, `OCR unavailable: ${detail}; scanned PDFs are rejected`);
     return null;
   }
   log.info({ ocr: true }, 'OCR available');

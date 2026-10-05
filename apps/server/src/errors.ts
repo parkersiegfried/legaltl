@@ -97,3 +97,9 @@ export function toHttpError(err: unknown, requestId: string): HttpErrorResponse 
     body: { requestId, code: 'INTERNAL_ERROR', message: 'Internal server error' },
   };
 }
+
+/** The abort signal's reason as an Error (the default reason is an AbortError DOMException). */
+export function abortReason(signal: AbortSignal | undefined): Error {
+  const reason: unknown = signal?.reason;
+  return reason instanceof Error ? reason : new Error('Aborted', { cause: reason });
+}

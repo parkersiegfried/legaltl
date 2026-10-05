@@ -50,6 +50,9 @@ importers:
       '@legaltl/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@xmldom/xmldom':
+        specifier: ^0.8.15
+        version: 0.8.15
       better-sqlite3:
         specifier: ^13.0.3
         version: 13.0.3

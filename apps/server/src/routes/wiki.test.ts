@@ -76,3 +76,25 @@ describe('GET /api/wiki/:slug', () => {
     expect(res.statusCode).toBe(404);
   });
 });
+
+describe('wiki route edge cases', () => {
+  it('a 200-character slug reaches the route (API error shape, not a router 414)', async () => {
+    const app = setup();
+    const res = await app.inject({ method: 'GET', url: `/api/wiki/${'a'.repeat(200)}` });
+    expect(res.statusCode).toBe(404);
+    expect(apiErrorSchema.parse(res.json())).toMatchObject({
+      code: 'NOT_FOUND',
+      requestId: res.headers['x-request-id'],
+    });
+  });
+
+  it('malformed percent-encoding gets the API error shape', async () => {
+    const app = setup();
+    const res = await app.inject({ method: 'GET', url: '/api/wiki/%E0%A4%A' });
+    expect(res.statusCode).toBe(400);
+    expect(apiErrorSchema.parse(res.json())).toMatchObject({
+      code: 'BAD_REQUEST',
+      requestId: res.headers['x-request-id'],
+    });
+  });
+});

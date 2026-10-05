@@ -9,7 +9,7 @@ import {
   type SessionStatusResponse,
   type UploadResponse,
 } from '@legaltl/shared';
-import type { FastifyBaseLogger, FastifyPluginAsync } from 'fastify';
+import type { FastifyBaseLogger, FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { completeOcr, ingestUpload } from '../documents/ingest';
 import type { OcrEngine } from '../documents/ocr';
@@ -64,8 +64,16 @@ export const sessionRoutes: FastifyPluginAsync<SessionRoutesOptions> = async (
   app,
   { config, store, ocr },
 ) => {
+  // One file part and nothing else: other parts would be buffered in memory outside fileSize.
   await app.register(multipart, {
-    limits: { fileSize: maxFileBytes(config.uploads), files: 1 },
+    limits: {
+      fileSize: maxFileBytes(config.uploads),
+      files: 1,
+      fields: 0,
+      parts: 1,
+      fieldNameSize: 100,
+      headerPairs: 100,
+    },
   });
 
   app.post('/session', async (_request, reply): Promise<CreateSessionResponse> => {
@@ -102,6 +110,7 @@ export const sessionRoutes: FastifyPluginAsync<SessionRoutesOptions> = async (
       .header('content-type', CONTENT_TYPES[document.kind])
       .header('content-disposition', 'inline')
       .header('cache-control', 'no-store')
+      .header('x-content-type-options', 'nosniff')
       .send(Buffer.from(document.bytes));
   });
 
@@ -109,37 +118,65 @@ export const sessionRoutes: FastifyPluginAsync<SessionRoutesOptions> = async (
     const { sessionId } = sessionQuerySchema.parse(request.query);
     const ticket = store.beginUpload(sessionId);
     if (!ticket) throw sessionNotFound();
-
-    const part = await request.file();
-    if (!part) throw new BadRequestError('No file was uploaded.');
-    let bytes: Buffer;
+    // Stop extracting if the client goes away before the response is sent.
+    const clientGone = new AbortController();
+    reply.raw.once('close', () => {
+      if (!reply.raw.writableFinished) clientGone.abort();
+    });
+    const signal = AbortSignal.any([ticket.signal, clientGone.signal]);
     try {
-      bytes = await part.toBuffer();
+      return await upload(request, reply, ticket, signal);
     } catch (err) {
+      // Cancelled because a newer upload was committed or the session was purged.
+      if (signal.aborted && !(err instanceof AppError)) throw commitRefused(store, sessionId);
+      throw err;
+    } finally {
+      store.endUpload(ticket);
+    }
+  });
+
+  async function readFile(request: FastifyRequest): Promise<{ filename: string; bytes: Buffer }> {
+    try {
+      const part = await request.file();
+      if (!part) throw new BadRequestError('No file was uploaded.');
+      return { filename: part.filename, bytes: await part.toBuffer() };
+    } catch (err) {
+      if (err instanceof AppError) throw err;
       if (err instanceof app.multipartErrors.RequestFileTooLargeError) {
         throw tooLargeError(config.uploads);
       }
-      throw err;
+      // Malformed or truncated multipart bodies, extra parts, and wrong content types.
+      const message = err instanceof Error ? err.message : String(err);
+      throw new BadRequestError(`The upload could not be read: ${message}`, { cause: err });
     }
+  }
 
+  async function upload(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    ticket: UploadTicket,
+    signal: AbortSignal,
+  ): Promise<UploadResponse> {
+    const { filename, bytes } = await readFile(request);
     const log = request.log;
     const result = await ingestUpload(
-      { filename: part.filename, bytes },
-      { limits: config.uploads, ocr, log },
+      { filename, bytes },
+      { limits: config.uploads, ocr, log, signal },
     );
 
     if (result.status === 'ready') {
-      if (!store.commitUpload(ticket, result)) throw commitRefused(store, sessionId);
+      if (!store.commitUpload(ticket, result)) throw commitRefused(store, ticket.sessionId);
       log.info({ stage: 'upload', ...documentInfo(result.document) }, 'document ready');
       return { status: 'ready', document: documentInfo(result.document) };
     }
 
     const committed = store.commitUpload(ticket, { status: 'processing', info: result.info });
-    if (!committed) throw commitRefused(store, sessionId);
+    if (!committed) throw commitRefused(store, ticket.sessionId);
     if (!ocr) throw new Error('needs_ocr without an OCR engine');
     void runOcrJob({
       store,
       ocr,
+      limits: config.uploads,
       ticket,
       signal: committed.signal ?? undefined,
       bytes,
@@ -149,12 +186,13 @@ export const sessionRoutes: FastifyPluginAsync<SessionRoutesOptions> = async (
     });
     void reply.status(202);
     return { status: 'processing', document: result.info };
-  });
+  }
 };
 
 interface OcrJob {
   store: SessionStore;
   ocr: OcrEngine;
+  limits: AppConfig['uploads'];
   ticket: UploadTicket;
   signal: AbortSignal | undefined;
   bytes: Uint8Array;
@@ -164,9 +202,10 @@ interface OcrJob {
 }
 
 /** Runs after the upload response; the client polls GET /session/status for the outcome. */
-async function runOcrJob({ store, ocr, ticket, signal, bytes, info, requestId, log }: OcrJob) {
+async function runOcrJob(job: OcrJob) {
+  const { store, ocr, limits, ticket, signal, bytes, info, requestId, log } = job;
   try {
-    const document = await completeOcr(bytes, ocr, { log, signal });
+    const document = await completeOcr(bytes, ocr, { limits, log, signal });
     if (store.finishProcessing(ticket, { status: 'ready', document })) {
       log.info({ stage: 'ocr', ...documentInfo(document) }, 'document ready');
     }

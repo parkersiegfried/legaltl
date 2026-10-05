@@ -22,7 +22,8 @@ export interface Section {
  * rehype-slug exactly: one github-slugger instance numbers *every* heading (H1-H6) in document
  * order, so a repeated heading gets `-1`, `-2`, ... and an H2 that repeats an earlier H1 is
  * suffixed too. Heading text is the concatenated text of the heading's content, without image alt
- * text (hast-util-to-string ignores it). Parse with the same syntax extensions as the renderer:
+ * text (hast-util-to-string ignores it) and without inline HTML (rehype-sanitize removes raw HTML
+ * before rehype-slug runs). Parse with the same syntax extensions as the renderer:
  * plain CommonMark today.
  */
 export function parseSections(markdown: string): Section[] {
@@ -31,7 +32,7 @@ export function parseSections(markdown: string): Section[] {
 
   const visit = (node: Nodes): void => {
     if (node.type === 'heading') {
-      const heading = toString(node, { includeImageAlt: false });
+      const heading = toString(node, { includeImageAlt: false, includeHtml: false });
       const anchor = slugger.slug(heading);
       if (node.depth === 2) sections.push({ anchor, heading });
       return;

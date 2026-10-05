@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { AppConfig } from '@legaltl/shared';
-import { fastify, LogController } from 'fastify';
+import { fastify, LogController, type FastifyReply } from 'fastify';
 import type { Db } from './db/client';
-import { NotFoundError, toHttpError } from './errors';
+import { AppError, NotFoundError, toHttpError } from './errors';
 import type { Logger } from './logger';
 import type { ModelRole } from './models/factory';
 import type { ModelProvider } from './models/provider';
@@ -18,6 +18,15 @@ declare module 'fastify' {
   interface FastifyInstance {
     config: AppConfig;
   }
+}
+
+/** The type and HTTP status of an error's cause, without its message. */
+function describeCause(cause: unknown): { name: string; status?: number } | undefined {
+  if (cause === undefined) return undefined;
+  const name = cause instanceof Error ? cause.name : typeof cause;
+  const status =
+    typeof cause === 'object' && cause !== null && 'status' in cause ? cause.status : undefined;
+  return typeof status === 'number' ? { name, status } : { name };
 }
 
 export interface BuildAppOptions {
@@ -45,7 +54,14 @@ export function buildApp({
 }: BuildAppOptions) {
   const app = fastify({
     loggerInstance: logger,
+    // Wiki slugs may be up to 200 characters (pageSlugSchema); the default limit is 100.
+    maxParamLength: 256,
     genReqId: () => randomUUID(),
+    // Errors raised before routing (e.g. malformed URL encoding) get the API error shape too.
+    frameworkErrors: (err, request, reply) => {
+      const { statusCode, body } = toHttpError(err, request.id);
+      void (reply as FastifyReply).header('x-request-id', request.id).status(statusCode).send(body);
+    },
     logController: new LogController({ requestIdLogLabel: 'requestId' }),
   });
 
@@ -58,7 +74,14 @@ export function buildApp({
   app.setErrorHandler(async (err, request, reply) => {
     const { statusCode, body } = toHttpError(err, request.id);
     if (statusCode >= 500) {
-      request.log.error({ err, code: body.code }, 'request failed');
+      // Typed errors are logged by code and cause type only: causes (e.g. SDK errors) can quote
+      // model output or prompts, and logs must never contain document text (§11).
+      request.log.error(
+        err instanceof AppError
+          ? { code: body.code, cause: describeCause(err.cause) }
+          : { err, code: body.code },
+        'request failed',
+      );
     } else {
       request.log.warn({ code: body.code, statusCode }, 'request rejected');
     }

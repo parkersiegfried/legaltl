@@ -77,7 +77,25 @@ function setup({
   const fetchDocument = (sessionId: string) =>
     app.inject({ method: 'GET', url: `/api/session/document?sessionId=${sessionId}` });
 
-  return { app, classifier, lines, raw, createSession, upload, status, fetchDocument };
+  const rawUpload = (sessionId: string, contentType: string, payload: Buffer) =>
+    app.inject({
+      method: 'POST',
+      url: `/api/session/document?sessionId=${sessionId}`,
+      headers: { 'content-type': contentType },
+      payload,
+    });
+
+  return {
+    app,
+    classifier,
+    lines,
+    raw,
+    createSession,
+    upload,
+    rawUpload,
+    status,
+    fetchDocument,
+  };
 }
 
 function expectError(res: { statusCode: number; json: () => unknown }, code: ErrorCode) {
@@ -289,5 +307,66 @@ describe('upload route with OCR', () => {
         error: { code: 'OCR_FAILED', requestId: res.headers['x-request-id'] },
       });
     });
+  });
+});
+
+describe('upload route: malformed requests', () => {
+  const boundary = 'xyz';
+  const filePart = (bytes: Buffer) =>
+    Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="a.pdf"\r\n\r\n`,
+      ),
+      bytes,
+    ]);
+
+  it('400 BAD_REQUEST (not 500) for a multipart body cut off before its closing boundary', async () => {
+    const { createSession, rawUpload } = setup();
+    const sessionId = await createSession();
+    const truncated = filePart(Buffer.from(await makePdf()));
+    const res = await rawUpload(sessionId, `multipart/form-data; boundary=${boundary}`, truncated);
+    expect(res.statusCode).toBe(400);
+    expectError(res, 'BAD_REQUEST');
+  });
+
+  it('400 BAD_REQUEST for multipart without a boundary', async () => {
+    const { createSession, rawUpload } = setup();
+    const res = await rawUpload(await createSession(), 'multipart/form-data', Buffer.from('x'));
+    expect(res.statusCode).toBeLessThan(500);
+    expectError(res, 'BAD_REQUEST');
+  });
+
+  it('rejects extra non-file parts instead of buffering them', async () => {
+    const { createSession, rawUpload, status } = setup();
+    const sessionId = await createSession();
+    const field = Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="junk"\r\n\r\n${'x'.repeat(1_000_000)}\r\n`,
+    );
+    const payload = Buffer.concat([
+      field,
+      filePart(Buffer.from(await makePdf())),
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    const res = await rawUpload(sessionId, `multipart/form-data; boundary=${boundary}`, payload);
+    expect(res.statusCode).toBeGreaterThanOrEqual(400);
+    expect(res.statusCode).toBeLessThan(500);
+    expect((await status(sessionId)).body).toEqual({ status: 'empty' });
+  });
+
+  it('serves documents with nosniff', async () => {
+    const { createSession, upload, fetchDocument } = setup();
+    const sessionId = await createSession();
+    await upload(sessionId, 'a.pdf', await makePdf());
+    expect((await fetchDocument(sessionId)).headers['x-content-type-options']).toBe('nosniff');
+  });
+
+  it('app.close() purges every session', async () => {
+    const { app, createSession, upload, lines } = setup();
+    const sessionId = await createSession();
+    await upload(sessionId, 'a.pdf', await makePdf());
+    await app.close();
+    expect(lines).toContainEqual(
+      expect.objectContaining({ msg: 'session.purged', sessionId, reason: 'shutdown' }),
+    );
   });
 });

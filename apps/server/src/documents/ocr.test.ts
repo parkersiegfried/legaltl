@@ -1,10 +1,18 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppError, ConfigError } from '../errors';
 import { captureLogs } from '../testSupport';
-import { createOcrEngine, detectOcr, OCR_BINARY, type ExecFn } from './ocr';
+import {
+  createOcrEngine,
+  defaultExec,
+  detectOcr,
+  OCR_BINARY,
+  sweepStaleOcrDirs,
+  type ExecFn,
+} from './ocr';
 
 let tmpRoot: string;
 beforeEach(async () => {
@@ -104,5 +112,78 @@ describe('detectOcr', () => {
     const exec = vi.fn(found);
     expect(await detectOcr(false, { log: logger, exec })).toBeNull();
     expect(exec).not.toHaveBeenCalled();
+  });
+});
+
+describe('OCR process handling', () => {
+  it("points ocrmypdf's own temp files (TMPDIR) at the per-run directory", async () => {
+    const exec = vi.fn<ExecFn>(async (_file, args) => {
+      await writeFile(args.at(-1)!, OUTPUT);
+    });
+    await createOcrEngine({ exec, tmpRoot }).run(INPUT);
+    const [, args, options] = exec.mock.calls[0]!;
+    const runDir = dirname(args.at(-1)!);
+    expect(dirname(runDir)).toBe(tmpRoot);
+    expect(options.env).toMatchObject({ TMPDIR: runDir, TMP: runDir, TEMP: runDir });
+  });
+
+  /** A fake program that starts a long-running child and records its pid. */
+  async function fakeProgram(body: string): Promise<string> {
+    const path = join(tmpRoot, 'fake-ocr.sh');
+    await writeFile(path, `#!/bin/sh\n${body}\n`);
+    await chmod(path, 0o755);
+    return path;
+  }
+  /** Running, not merely a zombie waiting to be reaped (some container inits never reap). */
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+    if (!existsSync(`/proc/${pid}/status`)) return true;
+    return !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, 'utf8'));
+  };
+
+  it('cancelling kills the whole process group and settles only after it exits', async () => {
+    const pidFile = join(tmpRoot, 'child.pid');
+    const program = await fakeProgram(`sleep 30 & echo $! > ${pidFile}\nwait`);
+    const controller = new AbortController();
+    const reason = new Error('cancelled');
+    const run = defaultExec(program, [], { signal: controller.signal });
+    await vi.waitFor(async () => expect(await readFile(pidFile, 'utf8')).toMatch(/\d+/));
+    const childPid = Number(await readFile(pidFile, 'utf8'));
+    expect(alive(childPid)).toBe(true);
+    controller.abort(reason);
+    await expect(run).rejects.toBe(reason);
+    await vi.waitFor(() => expect(alive(childPid)).toBe(false));
+  });
+
+  it('lots of output does not fail the run', async () => {
+    const program = await fakeProgram('head -c 3000000 /dev/zero >&2; head -c 3000000 /dev/zero');
+    await expect(defaultExec(program, [], {})).resolves.toBeUndefined();
+  });
+
+  it('rejects on a non-zero exit and on a missing program', async () => {
+    await expect(defaultExec(await fakeProgram('exit 3'), [], {})).rejects.toThrow(/exited with 3/);
+    await expect(defaultExec(join(tmpRoot, 'missing'), [], {})).rejects.toThrow(/ENOENT/);
+  });
+
+  it('detectOcr needs tesseract and gs as well as ocrmypdf', async () => {
+    const noTesseract: ExecFn = async (file) => {
+      if (file === 'tesseract') throw new Error('ENOENT');
+    };
+    const { logger, lines } = captureLogs();
+    expect(await detectOcr('auto', { log: logger, exec: noTesseract })).toBeNull();
+    expect(lines).toContainEqual(expect.objectContaining({ ocr: false, missing: ['tesseract'] }));
+    await expect(detectOcr(true, { log: logger, exec: noTesseract })).rejects.toThrow(/tesseract/);
+  });
+
+  it('sweepStaleOcrDirs removes leftover run directories only', async () => {
+    await mkdir(join(tmpRoot, 'legaltl-ocr-abc123'));
+    await writeFile(join(tmpRoot, 'legaltl-ocr-abc123', 'input.pdf'), 'x');
+    await mkdir(join(tmpRoot, 'unrelated'));
+    await sweepStaleOcrDirs(captureLogs().logger, tmpRoot);
+    expect(await readdir(tmpRoot)).toEqual(['unrelated']);
   });
 });

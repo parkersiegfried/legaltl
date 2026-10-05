@@ -82,17 +82,20 @@ export function parseJsonOutput(text: string): JsonParseResult {
 }
 
 /**
- * Wrap an SDK failure in a ModelProviderError. The message names the provider and HTTP status;
- * request content is never included.
+ * Wrap an SDK failure in a ModelProviderError. The message names the provider and, for HTTP
+ * errors, the status and the API's own error description. Other failures (network, or the SDK
+ * failing to parse model output) give only the error name: their messages can quote model output,
+ * which can quote the document.
  */
 export function toModelProviderError(providerName: string, err: unknown): ModelProviderError {
   const status =
     typeof err === 'object' && err !== null && 'status' in err && typeof err.status === 'number'
-      ? ` (HTTP ${err.status})`
-      : '';
-  const detail = err instanceof Error ? err.message : String(err);
-  return new ModelProviderError(
-    `Model provider "${providerName}" request failed${status}: ${detail}`,
-    { cause: err },
-  );
+      ? err.status
+      : null;
+  const name = err instanceof Error ? err.name : typeof err;
+  const detail =
+    status !== null && err instanceof Error ? ` (HTTP ${status}): ${err.message}` : `: ${name}`;
+  return new ModelProviderError(`Model provider "${providerName}" request failed${detail}`, {
+    cause: err,
+  });
 }
