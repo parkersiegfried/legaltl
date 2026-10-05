@@ -14,9 +14,10 @@ providers:
 classifier: { documentHeadChars: 8000 }
 query: { maxTextChars: 20000 } # longest question or highlighted excerpt
 generator: { excerptContextChars: 3000, maxDocumentTokens: 150000, chunkTokens: 20000 }
-# Uploads are read one at a time in a worker. extractTimeoutSeconds / extractMemoryMB bound that
-# worker (time, and the memory it may use); a file that exceeds either is
-# rejected as too large or complex (UPLOAD_TOO_LARGE). A 400-page table-heavy .docx needs ~1.5 GB.
+# Uploads are read one at a time in a short-lived child process. extractTimeoutSeconds stops it
+# after that long; extractMemoryMB caps how much its memory may grow once the parsers have loaded
+# (and .docx XML at 1/32 of it). A file that exceeds either is rejected as too large or complex
+# (UPLOAD_TOO_LARGE). A 400-page table-heavy .docx needs ~1.5 GB.
 uploads:
   maxFileSizeMB: 100
   maxPages: 400

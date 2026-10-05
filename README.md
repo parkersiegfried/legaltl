@@ -12,8 +12,11 @@ accounts. See `CLAUDE.md` for the full brief.
 
 ## Requirements
 
-- Node.js ≥ 22.12 and pnpm 10
-- An Anthropic API key (or another configured model provider, see [Swapping models](#swapping-models))
+- macOS or Linux. Windows is untested; use WSL2 there.
+- Node.js ≥ 22.12 and pnpm 10 (`corepack enable` provides the pinned pnpm version)
+- An API key for the configured model provider (Anthropic by default, see
+  [Swapping models](#swapping-models)). The server does not start without one; any placeholder
+  value lets everything except answers work.
 - Optional, for scanned PDFs: `ocrmypdf` (see [Scanned PDFs](#scanned-pdfs-optional-ocr))
 
 ## Setup
@@ -21,7 +24,7 @@ accounts. See `CLAUDE.md` for the full brief.
 ```sh
 pnpm install
 cp .env.example .env   # then fill in the values (below)
-pnpm db:seed           # create data/legaltl.sqlite with a sample vocabulary and [SAMPLE] pages
+pnpm db:seed           # optional: sample vocabulary and [SAMPLE] pages in data/legaltl.sqlite
 pnpm dev               # server on http://127.0.0.1:8787, web app on http://127.0.0.1:5173
 ```
 
@@ -29,56 +32,75 @@ Open http://127.0.0.1:5173 for the app, http://127.0.0.1:5173/wiki for the publi
 http://127.0.0.1:5173/admin for the admin area. Check the model connection once with
 `pnpm smoke:models` (one real classifier call and one generator call).
 
+- `pnpm dev` creates and migrates the database if it is missing; without `pnpm db:seed` the
+  vocabulary and wiki start empty.
+- The web app is served only by Vite through `pnpm dev`; the server on port 8787 serves `/api`.
+- After changing `.env` or `config/app.yaml`, stop `pnpm dev` (Ctrl+C) and start it again: only
+  source-code edits reload by themselves. Every server restart ends all sessions, so open
+  documents have to be opened again.
+- Ctrl+C ends with pnpm lines such as `ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL … SIGINT`; that is normal.
+
 ### `.env`
 
-| Variable            | Required | What it is                                                                    |
-| ------------------- | -------- | ----------------------------------------------------------------------------- |
-| `ANTHROPIC_API_KEY` | yes\*    | API key for the `anthropic` provider (\*whichever `apiKeyEnv` you configure)  |
-| `ADMIN_PASSWORD`    | yes      | The shared password for `/admin` (changing it signs admins out)               |
-| `COOKIE_SECRET`     | yes      | ≥ 32 random characters; signs the admin cookie (changing it signs admins out) |
-| `LOG_LEVEL`         | no       | `info` by default. Query text is logged only at `debug`; documents never      |
-| `NODE_ENV`          | no       | `production` for JSON logs; otherwise logs are pretty-printed                 |
+| Variable            | Required | What it is                                                                                    |
+| ------------------- | -------- | --------------------------------------------------------------------------------------------- |
+| `ANTHROPIC_API_KEY` | yes\*    | API key for the `anthropic` provider (\*whichever `apiKeyEnv` the configured providers name)  |
+| `ADMIN_PASSWORD`    | yes      | The shared password for `/admin` (changing it, then restarting, signs admins out)             |
+| `COOKIE_SECRET`     | yes      | ≥ 32 random characters; signs the admin cookie (changing it signs admins out)                 |
+| `LOG_LEVEL`         | no       | `info` by default. Typed questions are logged only at `debug`; documents and highlights never |
+| `NODE_ENV`          | no       | `production` for JSON logs; otherwise logs are pretty-printed                                 |
 
 Generate a cookie secret with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
-The server refuses to start (`CONFIG_INVALID`) if a required value is missing. `.env` is never
-committed.
+The server refuses to start (`CONFIG_INVALID` in the terminal) if a required value is missing; the
+message names the variable. The browser then only says "Could not reach the server", so check the
+terminal. `.env` is never committed.
 
 ### Commands
 
-| Command             | What it does                                               |
-| ------------------- | ---------------------------------------------------------- |
-| `pnpm dev`          | Runs the server and web app together (both reload on save) |
-| `pnpm check`        | Typecheck, then lint (ESLint + Prettier), then unit tests  |
-| `pnpm test [path]`  | Runs Vitest, optionally limited to a path                  |
-| `pnpm format`       | Formats the repo with Prettier                             |
-| `pnpm db:migrate`   | Applies pending database migrations                        |
-| `pnpm db:seed`      | Migrates, then adds sample vocabulary and `[SAMPLE]` pages |
-| `pnpm db:generate`  | Writes a migration after editing `src/db/schema.ts`        |
-| `pnpm smoke:models` | Manual: one real classifier + generator call (uses `.env`) |
+| Command             | What it does                                                                   |
+| ------------------- | ------------------------------------------------------------------------------ |
+| `pnpm dev`          | Runs the server and web app together (both reload when source files change)    |
+| `pnpm check`        | Typecheck, then lint (ESLint + Prettier), then unit tests (about 2 minutes)    |
+| `pnpm test [path]`  | Runs Vitest, optionally limited to files whose path contains `path`            |
+| `pnpm format`       | Formats the repo with Prettier (Markdown included)                             |
+| `pnpm db:migrate`   | Applies pending database migrations                                            |
+| `pnpm db:seed`      | Migrates, then adds the sample vocabulary and `[SAMPLE]` pages that are absent |
+| `pnpm db:generate`  | Writes a migration after editing `src/db/schema.ts`                            |
+| `pnpm smoke:models` | Manual: one real classifier + generator call (uses `.env`; costs a few cents)  |
 
 The SQLite database (`database.path`, default `data/legaltl.sqlite`) holds the tag vocabulary, wiki
-pages, and the audit log. It never holds uploaded documents. `pnpm db:seed` is safe to re-run: it
-only adds missing sample rows and never changes existing ones. The sample pages are placeholders,
-not legal content; delete them (in the admin area) before real use.
+pages, and the audit log. It never holds uploaded documents. `pnpm db:seed` never changes existing
+rows, but it adds back any sample page or tag that is missing, so do not re-run it after deleting
+the samples. The sample pages are placeholders, not legal content; delete them (in the admin area)
+before real use. To start over, stop the servers, delete the `data/` folder, and run
+`pnpm db:seed` (or just `pnpm dev` for an empty database).
 
 ## Configuration
 
-`config/app.yaml` is validated at startup; the server refuses to start if it is invalid. Main
-settings:
+`config/app.yaml` is validated at startup; the server refuses to start if it is invalid, including
+for a misspelt key. Main settings:
 
-| Setting                                             | Default                           | Meaning                                                         |
-| --------------------------------------------------- | --------------------------------- | --------------------------------------------------------------- |
-| `models.classifier`                                 | `anthropic` / `claude-sonnet-5-5` | Model that labels each query (intent and tags)                  |
-| `models.generator`                                  | `anthropic` / `claude-opus-5-5`   | Model that writes explanations                                  |
-| `classifier.documentHeadChars`                      | 8000                              | How much of the contract the classifier sees                    |
-| `query.maxTextChars`                                | 20000                             | Longest question or highlight (`QUERY_TOO_LONG` above)          |
-| `generator.*`                                       | 3000 / 150000 / 20000             | Excerpt context per side, full-document token limit, chunk size |
-| `uploads.maxFileSizeMB` / `maxPages`                | 100 / 400                         | Upload limits (`UPLOAD_TOO_LARGE`, `UPLOAD_TOO_MANY_PAGES`)     |
-| `uploads.extractTimeoutSeconds` / `extractMemoryMB` | 60 / 2048                         | Limits for reading one upload's text (too large/complex above)  |
-| `ocr.enabled`                                       | `auto`                            | `auto`, `true` (required) or `false`                            |
-| `session.*`                                         | 30 / 90 / 10 s                    | Heartbeat interval, expiry without heartbeats, close grace      |
-| `rickrollUrl`                                       | Rick Astley                       | Where a clear prompt injection is sent                          |
-| `server`                                            | `127.0.0.1:8787`                  | The host cannot be changed: the server is localhost-only        |
+| Setting                                             | Default                           | Meaning                                                                         |
+| --------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------- |
+| `models.classifier`                                 | `anthropic` / `claude-sonnet-5-5` | Model that labels each query (intent and tags); `maxOutputTokens` 512, `effort` |
+| `models.generator`                                  | `anthropic` / `claude-opus-5-5`   | Model that writes explanations; `maxOutputTokens` 4096                          |
+| `providers.<name>`                                  | `anthropic`                       | Provider type, API key variable, structured output, `refusalFallback`           |
+| `classifier.documentHeadChars`                      | 8000                              | How much of the contract the classifier sees                                    |
+| `query.maxTextChars`                                | 20000                             | Longest question or highlight (`QUERY_TOO_LONG` above)                          |
+| `generator.*`                                       | 3000 / 150000 / 20000             | Excerpt context per side, full-document token limit, chunk size                 |
+| `uploads.maxFileSizeMB` / `maxPages`                | 100 / 400                         | Upload limits (`UPLOAD_TOO_LARGE`, `UPLOAD_TOO_MANY_PAGES`)                     |
+| `uploads.docxWordsPerPageFallback`                  | 500                               | .docx page estimate when the file does not state its page count                 |
+| `uploads.extractTimeoutSeconds` / `extractMemoryMB` | 60 / 2048 (min 64)                | Limits for reading one upload's text (too large/complex above)                  |
+| `ocr.enabled`                                       | `auto`                            | `auto`, `true` (required) or `false`                                            |
+| `session.*`                                         | 30 / 90 / 10 s                    | Heartbeat interval, expiry without heartbeats, close grace                      |
+| `database.path`                                     | `data/legaltl.sqlite`             | Relative to the repo root                                                       |
+| `rickrollUrl`                                       | Rick Astley                       | Where a clear prompt injection is sent (http or https)                          |
+| `server`                                            | `127.0.0.1:8787`                  | The port can change; the host cannot: the server is localhost-only              |
+
+The web app's port (5173) is fixed in `apps/web/vite.config.ts`; its API proxy follows
+`server.port`. The test "loads the committed config/app.yaml" (`apps/server/src/config.test.ts`)
+pins the committed defaults: if you change them for good, update that test too, or `pnpm check`
+fails.
 
 ## Swapping models
 
@@ -86,6 +108,9 @@ Change `provider` and `model` under `models` in `config/app.yaml` and restart; n
 
 - **Another Claude model:** change `model` (and optionally `effort`: `low` … `max`).
   `maxOutputTokens` includes thinking; if answers are cut off (`GENERATOR_OUTPUT_TRUNCATED`), raise it.
+  `refusalFallback: true` (set for `anthropic` in `app.yaml`) re-runs a request the model refuses
+  on policy grounds on Anthropic's recommended fallback model; the audit log names the model that
+  answered.
 - **An OpenAI-compatible provider** (hosted open-weights models, or a local vLLM/Ollama server):
   add it under `providers` and point a model at it, e.g.
 
@@ -109,7 +134,9 @@ Change `provider` and `model` under `models` in `config/app.yaml` and restart; n
   `structuredOutput` is how the classifier's JSON is requested: `json_schema` (the API enforces the
   schema), `json_object` (valid JSON only; the schema goes in the prompt), or `tool` (a forced
   function call). Check what the provider supports; the classifier retries once on invalid output,
-  then fails with `CLASSIFIER_INVALID_OUTPUT`.
+  then fails with `CLASSIFIER_INVALID_OUTPUT`. `effort`, if set, is sent as `reasoning_effort`.
+  For `anthropic` providers, `structuredOutput` is `json_schema` (default) or `tool` (rejected by
+  the default Claude models).
 
 - Verify with `pnpm smoke:models`. Each audit record names the models that produced it.
 
@@ -118,7 +145,8 @@ Change `provider` and `model` under `models` in `config/app.yaml` and restart; n
 `POST /api/query` takes `{ sessionId?, source: "chat" | "highlight", text }`. The classifier labels
 the query; code then serves a published wiki page, generates an explanation (audited), posts a
 redirect message, or returns the rickroll URL. Queries longer than `query.maxTextChars` (default
-20,000) are rejected with `QUERY_TOO_LONG`.
+20,000) are rejected with `QUERY_TOO_LONG`. Only generated explanations are audited: wiki matches,
+redirects, and failures are not.
 
 What the generator sees depends on the request:
 
@@ -129,25 +157,31 @@ What the generator sees depends on the request:
 | `general`                | The full text, or chunk summaries over `generator.maxDocumentTokens`             |
 | No document, or no match | None: the question alone                                                         |
 
-Chat clause questions are matched to sections by code, not a model: numbered references
-("section 5.1", "Article IV") first, then heading words. If the generator declines or its answer is
-cut off at `maxOutputTokens`, the user gets `GENERATOR_REFUSED` or `GENERATOR_OUTPUT_TRUNCATED` and
-nothing is audited. Prompts are versioned files in `apps/server/src/prompts/`; the versions used are
-logged and stored with each audit record.
+If a highlighted excerpt cannot be found in the extracted text, the excerpt alone is sent (and a
+warning logged). Chat clause questions are matched to sections by code, not a model: numbered
+references ("section 5.1", "Article IV") first, then heading words. If the generator declines or
+its answer is cut off at `maxOutputTokens`, the user gets `GENERATOR_REFUSED` or
+`GENERATOR_OUTPUT_TRUNCATED` and nothing is audited. Prompts are versioned files in
+`apps/server/src/prompts/`; the versions used are logged and stored with each audit record.
 
 ## Documents, sessions, and privacy
 
 - The browser renders the file itself; the server validates it (extension and file signature,
-  size, pages), reads its text in a short-lived separate process (sent over a pipe, never a file), and keeps it **only in memory**, in the tab's
-  session. One document per session; opening another replaces it.
+  size, pages), reads its text in a short-lived separate process (sent over a pipe, never a file),
+  and keeps it **only in memory**, in the tab's session. One document per session; opening another
+  replaces it.
 - A session lives while its tab sends heartbeats. Closing the tab purges it about 10 s later (a
   reload within that time keeps it, and the document is shown again). Without heartbeats it is
-  purged after 90 s.
-- Documents, filenames, and highlighted text are never written to the database, logs, or disk.
-  The one exception is OCR, which works in a private temporary folder deleted when it finishes.
-  The audit log keeps only the typed question or the highlighted excerpt, with the answer.
-- Images in answers load only from this site, and links open in a new tab (leaving the tab would
-  end the session).
+  purged after 90 s, and every session is purged when the server stops.
+- Documents and their filenames are never written to the database, logs, or disk, and highlighted
+  text is never logged. The one exception is OCR, which works in a private temporary folder
+  deleted when it finishes. The audit log (in the database) keeps, for generated explanations only,
+  the typed question or the highlighted excerpt, the tags, the models, and the answer.
+- **Contract text is sent to the configured model provider:** the first 8,000 characters to the
+  classifier, and the relevant passages (or the whole text, for questions about the whole
+  contract) to the generator.
+- Images in answers load only from this site (others show as "[image: …]"), and links open in a
+  new tab (leaving the tab would end the session).
 
 ## Admin
 
@@ -156,47 +190,55 @@ Open http://127.0.0.1:5173/admin and sign in with `ADMIN_PASSWORD` from `.env`. 
 you edit, saving shows an error with a link to sign in again in a new tab, and your edits stay. The
 admin area has:
 
-- **Pages:** wiki pages filtered by status and scope; the editor has title, slug, scope, status,
-  page tags, a Markdown body with live preview, and a tag picker per section (each `## Heading`).
-  When a heading is renamed, its section tags are flagged; remap or remove them before saving.
-  Only published pages are served and matched.
+- **Pages:** wiki pages filtered by status and scope; the editor has title, slug (suggested from
+  the title on new pages until you edit it), scope, status, page tags, a Markdown body with live
+  preview, and a tag picker per section (each `## Heading`). When a heading is renamed, its section
+  tags are flagged; remap or remove them before saving. Only published pages are served and
+  matched.
 - **Vocabulary:** dimensions and tags (keys are `lowercase_snake_case`; descriptions are shown to
-  the classifier). A tag used by a page or section cannot be deleted; the list shows where it is
-  used.
-- **Audit log:** every generated explanation, filtered by date and intent. "Promote to draft"
-  creates a draft page from the explanation (titled "Draft from audit #N"; scope and the audit's
-  still-existing tags carried over) and opens it in the editor.
+  the classifier). A tag used by a page or section cannot be deleted (the list shows where it is
+  used), nor a dimension that still has tags. Renaming a key keeps the pages that use it.
+- **Audit log:** every generated explanation, newest first (50 per page), filtered by date and
+  intent. "Promote to draft" creates a draft page from the explanation (titled "Draft from audit
+  #N", slug `draft-from-audit-N`; the scope and the audit's still-existing tags carried over; tags
+  no longer in the vocabulary are listed) and opens it in the editor. The record then links to
+  "Open draft page #N".
 
 ## Scanned PDFs (optional OCR)
 
-PDFs without a text layer are rejected with `PDF_NO_TEXT_LAYER` unless local OCR is installed:
+A PDF is treated as scanned when it has fewer than 20 non-space characters per page on average.
+Scanned PDFs are rejected with `PDF_NO_TEXT_LAYER` unless local OCR is installed:
 
 - macOS: `brew install ocrmypdf`
-- Debian/Ubuntu: `apt install ocrmypdf`
+- Debian/Ubuntu: `sudo apt install ocrmypdf`
 
 Both bring Tesseract, which OCR needs. With `ocr.enabled: auto` (the default) the server checks at
 startup that `ocrmypdf` and `tesseract` run, and logs whether OCR is available (and what is
-missing). `true` makes it required (startup fails without it);
-`false` turns it off. OCR works in a private temporary folder that is deleted when the run ends or
-is cancelled; folders left by a crashed server are removed at the next start.
+missing). `true` makes it required (startup fails without it); `false` turns it off. OCR works in a
+private temporary folder that is deleted when the run ends or is cancelled; folders left by a
+crashed server are removed at the next start. A failed run shows `OCR_FAILED`; a scan with no
+readable text shows `PDF_NO_TEXT_LAYER`.
 
 ## Manual test checklist (web app)
 
-Run `pnpm db:seed` once and `pnpm dev`, then open http://127.0.0.1:5173. Model-backed steps need a
-real `ANTHROPIC_API_KEY` in `.env`. Tick each item:
+Run `pnpm db:seed` once and `pnpm dev`, then open http://127.0.0.1:5173. Steps that get an answer
+from a model need a real API key in `.env`; with a placeholder key everything else works and
+questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
 
 **Upload and viewer**
 
 - [ ] Drag a text-layer PDF onto the viewer: it renders, and the chat says "Opened … (N pages)".
 - [ ] Drag a .docx onto the chat panel: it replaces the PDF and renders as formatted text.
-- [ ] "Replace…" and "Open file…" open the file picker and accept .pdf and .docx.
+- [ ] "Replace…", "Open file…", and (with nothing open) "Choose file…" open the file picker and
+      accept .pdf and .docx.
 - [ ] A .txt file, a renamed file (e.g. a .txt renamed to .pdf), and a file over the size limit
       each show an error with message, code, and request ID; the previous document stays open.
-- [ ] Dropping two files at once asks for one file at a time. Dropping a second file while the
-      first is still being checked asks you to wait.
+- [ ] Dropping two files at once says "Drop one file at a time." Dropping a second file while the
+      first is still being checked says "Still opening … Try again when it has finished."
 - [ ] Dropping a file on the sidebar (outside the drop zones) does nothing.
-- [ ] A file that is too complex (e.g. a huge table-heavy .docx) is rejected with
-      `UPLOAD_TOO_LARGE` and the app stays responsive.
+- [ ] A file that is too complex is rejected with `UPLOAD_TOO_LARGE` ("too large or complex") and
+      the app stays responsive. To try it, set `uploads.extractMemoryMB: 256` and restart, then
+      open a large table-heavy .docx (set it back afterwards).
 - [ ] A scanned PDF without OCR installed is rejected with `PDF_NO_TEXT_LAYER`. With `ocrmypdf`
       installed, the chat says OCR is running, then the OCR'd PDF opens with selectable text.
 - [ ] While OCR runs, dropping a .txt shows `UPLOAD_BAD_TYPE` and the OCR progress continues; the
@@ -212,6 +254,9 @@ real `ANTHROPIC_API_KEY` in `.env`. Tick each item:
       Scrolling the selection out of view hides the button.
 - [ ] Dragging a selection past the end of a PDF line selects only up to that line, not the
       rest of the page.
+- [ ] Click at the start of a PDF passage, scroll several pages, Shift+click the end: the button
+      shows "…" until those pages are ready, then ✓; the explanation covers the whole passage
+      (or, above 20,000 characters, `QUERY_TOO_LONG` names the full length).
 - [ ] ✓ on a severability clause (sample data) opens "[SAMPLE] Severability" in the sidebar, with
       `[WIKI_DISCLAIMER]` at the top. In an employment contract it scrolls to the employment
       section.
@@ -219,6 +264,7 @@ real `ANTHROPIC_API_KEY` in `.env`. Tick each item:
       `[DISCLAIMER]`.
 - [ ] ✓ on text asking for advice (e.g. a sentence you add: "Should I sign this?") posts
       `[LEGAL_ADVICE_REDIRECT_MESSAGE]` in the chat on its own, with no quote of the selection.
+- [ ] While a request runs, ✓ is greyed out and the chat shows "Working…".
 
 **Chat**
 
@@ -233,13 +279,16 @@ real `ANTHROPIC_API_KEY` in `.env`. Tick each item:
 - [ ] With the server stopped, sending shows "Could not reach the server".
 - [ ] Loading the page while the server is down shows "Could not reach the server" once; after
       starting the server, opening a file works without reloading.
-- [ ] Links in answers open in a new tab; images in answers from other sites do not load.
+- [ ] Links in answers open in a new tab; an image from another site shows as "[image: …]" and
+      does not load.
 
-**Sidebar**
+**Sidebar and layout**
 
 - [ ] The » / « button collapses and reopens the sidebar; a new result reopens it.
 - [ ] The disclaimer stays visible at the top while scrolling a long page.
 - [ ] "Open in wiki" opens the page (at the matched section) in a new tab.
+- [ ] In a window 1100 px wide or narrower, the open sidebar lies over the document (not the
+      chat); the ✓ button stays clickable above it; « / » still work.
 
 **Session**
 
@@ -253,36 +302,87 @@ real `ANTHROPIC_API_KEY` in `.env`. Tick each item:
       next question or upload) starts a new session and the chat says the document must be
       opened again.
 
-**Wiki**
+**Wiki and addresses**
 
 - [ ] /wiki lists published pages grouped by dimension, then tag; draft pages are absent.
-- [ ] /wiki/<slug> shows the page with `[WIKI_DISCLAIMER]`; an unknown slug shows a `NOT_FOUND`
-      error.
+- [ ] /wiki/<slug> shows the page with `[WIKI_DISCLAIMER]`; an unknown slug shows "This wiki page
+      does not exist or is not published." (`NOT_FOUND`).
+- [ ] An unknown address (e.g. /nope, or /admin/nope when signed in) shows "Page not found" with
+      links back.
 
 **Admin**
 
-- [ ] /admin redirects to the sign-in page; a wrong password shows `UNAUTHORIZED`; the right one
-      opens Pages. "Sign out" returns to the sign-in page, and /admin then asks to sign in again.
-- [ ] Vocabulary: add a dimension and a tag; edit a label and description; deleting a tag used by
-      a page (e.g. `clause_type:severability`) is blocked and names the page; an unused tag deletes.
-- [ ] Pages: filter by status and scope. "New page": the slug follows the title until edited;
-      the preview shows `[WIKI_DISCLAIMER]`; each `## Heading` gets its own tag picker.
+- [ ] /admin redirects to the sign-in page; a wrong password shows "Incorrect password."
+      (`UNAUTHORIZED`); the right one opens Pages. "Sign out" returns to the sign-in page, and
+      /admin then asks to sign in again.
+- [ ] Changing `ADMIN_PASSWORD` and restarting `pnpm dev` signs you out.
+- [ ] Vocabulary: add a dimension and a tag; edit a label and description. A tag used by a page
+      (e.g. `clause_type:severability`) has its Delete button disabled ("In use…") and "Used by"
+      links to the page; an unused tag deletes. A dimension with tags cannot be deleted.
+- [ ] Pages: filter by status and scope. "New page": the slug follows the title until edited
+      (e.g. "Café clause: notice & cure" → `cafe-clause-notice-cure`); the preview shows
+      `[WIKI_DISCLAIMER]`; each `## Heading` gets its own tag picker. Saving shows "Saved <time>.",
+      which does not come back after a reload.
 - [ ] Rename a tagged heading: a warning lists the orphaned section tags; Save is disabled until
       each is remapped to a current heading or removed.
+- [ ] With unsaved edits, sign out in another tab, then Save: the editor stays, shows
+      `UNAUTHORIZED` and a "sign in again in a new tab" link; after signing in there, Save works
+      and the edits are kept.
 - [ ] Publish a page: it appears on /wiki and can be matched by questions; set it back to draft
       and it disappears.
 - [ ] Audit log: after a generated explanation, the record appears; date and intent filters work;
-      the detail shows every field. "Promote to draft" opens the editor with the answer as the
-      body, the record's intent as scope, and its tags; promoting again opens the same draft.
+      long questions are cut to 120 characters with "…"; the detail shows every field. "Promote to
+      draft" opens the editor with the answer as the body, the record's intent as scope, and its
+      tags, with "Promoted from audit record #N."; the record then shows "Open draft page #N".
+- [ ] Delete or rename a tag that an audit record used, then promote that record: the editor lists
+      the tags it could not add.
 
 ## Troubleshooting
 
-| Symptom                                             | Cause and fix                                                                          |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Server exits with `CONFIG_INVALID`                  | The message names the setting or `.env` variable to fix                                |
-| Chat shows "Could not reach the server"             | The server is not running (check the `pnpm dev` output); the page reconnects by itself |
-| `MODEL_PROVIDER_ERROR (HTTP 401)`                   | Wrong or missing API key in `.env`                                                     |
-| `MODEL_PROVIDER_ERROR: APIError (overloaded_error)` | The provider is overloaded; try again                                                  |
-| `PDF_NO_TEXT_LAYER`                                 | The PDF is scanned and OCR is not installed (see above)                                |
-| `UPLOAD_TOO_LARGE` for a real contract              | Raise `uploads.extractTimeoutSeconds` / `extractMemoryMB`                              |
-| Every error shows a request ID                      | Search the server log for it (`requestId`)                                             |
+| Symptom                                                      | Cause and fix                                                                                                                                                               |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Terminal shows `FATAL: server failed to start`               | Read the message (`CONFIG_INVALID` names the setting or `.env` variable), fix it, then stop and restart `pnpm dev`: the server does not retry by itself                     |
+| Browser shows "Could not reach the server"                   | The server is not running or failed to start: check the `pnpm dev` terminal. The page reconnects by itself once the server is up                                            |
+| `Error: Port 5173 is already in use`                         | Another `pnpm dev` (or another Vite app) is running; stop it                                                                                                                |
+| `MODEL_PROVIDER_ERROR` … `(HTTP 401)` … `API key is invalid` | Wrong API key in `.env` (a missing key stops the server at startup instead)                                                                                                 |
+| `MODEL_PROVIDER_ERROR` … `HTTP 529` or `overloaded_error`    | The provider is overloaded; try again                                                                                                                                       |
+| `CLASSIFIER_INVALID_OUTPUT`                                  | The classifier model returned invalid output twice; try again, and see [Swapping models](#swapping-models) if it persists with a non-default model                          |
+| `GENERATOR_REFUSED` / `GENERATOR_OUTPUT_TRUNCATED`           | The model declined, or its answer hit `maxOutputTokens`; rephrase or narrow the question (or raise `maxOutputTokens`)                                                       |
+| `PDF_NO_TEXT_LAYER`                                          | The PDF is scanned and OCR is not installed (see above)                                                                                                                     |
+| `UPLOAD_TOO_LARGE` "larger than the 100 MB limit"            | Use a smaller file, or raise `uploads.maxFileSizeMB`                                                                                                                        |
+| `UPLOAD_TOO_LARGE` "too large or complex"                    | Raise `uploads.extractTimeoutSeconds` / `extractMemoryMB` for a real contract that needs it                                                                                 |
+| `UPLOAD_TOO_MANY_PAGES`                                      | Over `uploads.maxPages` (400)                                                                                                                                               |
+| `UPLOAD_BAD_TYPE` "password-protected"                       | Remove the PDF's password and open it again                                                                                                                                 |
+| `QUERY_TOO_LONG`                                             | Shorten the question or selection (20,000 characters)                                                                                                                       |
+| "The server could not start reading this document"           | `INTERNAL_ERROR` from the extraction process, e.g. after Node was upgraded under a running server: restart `pnpm dev`                                                       |
+| An error with a request ID                                   | Errors from the server show a code and request ID; search the server log for the ID (`requestId`). Errors made in the browser (e.g. "Could not reach the server") have none |
+
+## Known limitations
+
+- **One server process, memory only.** Sessions and documents live in the server's memory: a
+  restart (including one caused by a source edit under `pnpm dev`) ends every session, and the
+  server cannot be scaled out as is. There is no production build: the app runs through
+  `pnpm dev`.
+- **One extraction at a time.** Uploads are read one after another across the server; a very large
+  or complex file (up to `extractTimeoutSeconds`) delays everyone else's upload.
+- **Memory per upload.** An upload is held in memory a few times over while it is checked and read,
+  plus up to `extractMemoryMB` in the extraction process.
+- **OCR.** `--skip-text` leaves pages that already have some text (for example a scan with a typed
+  stamp) without OCR. While OCR runs, chat questions are answered without the document.
+- **Sessions.** A reload keeps the document but not the chat history or the sidebar. A tab
+  reopened after the session was purged (slow reload, server restart) starts empty without a
+  notice.
+- **Page counts for .docx are estimates** (`<Pages>` from the file, or words ÷ 500).
+- **Page numbers in PDFs** are removed when a bare number at the top or bottom of the page counts
+  up with the pages; a clause number that does exactly that is removed too.
+- **Section tags follow headings by anchor.** Renaming a heading is caught (the editor asks to
+  remap), but inserting a same-named heading above a tagged one shifts the anchor silently. A
+  heading whose anchor is `__proto__` cannot be tagged.
+- **Admin** uses one shared password; there are no per-person accounts or records of who changed
+  what. Signing out ends that login on the server until the server restarts.
+- **Error text from model providers** is shown as the provider returned it (for example raw JSON
+  for an invalid API key).
+- **Browsers.** Tested with Chromium; Firefox and Safari were not tested by automation (the PDF
+  selection fix targets Safari and Chromium before 148). Windows was not tested.
+- **Not built (out of scope):** end-user accounts, rate limiting, internet exposure, end-to-end and
+  evaluation test suites.
