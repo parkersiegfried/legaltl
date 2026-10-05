@@ -8,7 +8,9 @@ audited), posts a fixed redirect message for legal-advice or off-topic requests,
 away on a clear prompt-injection attempt. Student attorneys write the wiki in an admin area.
 
 This is a **localhost prototype**: the server binds to `127.0.0.1` only, and there are no user
-accounts. See `CLAUDE.md` for the full brief.
+accounts. See `CLAUDE.md` for the full brief, and **[docs/GUIDE.md](docs/GUIDE.md)** for a
+step-by-step setup, testing, and usage guide (including how to write wiki pages that match). This
+README is the technical reference.
 
 ## Requirements
 
