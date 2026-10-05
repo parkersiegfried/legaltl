@@ -1,6 +1,7 @@
 .check {
   position: fixed;
-  z-index: 20;
+  /* Above the sidebar, which overlays the document in narrow windows. */
+  z-index: 30;
   width: 32px;
   height: 32px;
   border: none;

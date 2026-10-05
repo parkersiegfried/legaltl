@@ -329,16 +329,27 @@ export function deletePage(db: Db, id: number): void {
 // --- Audit log ------------------------------------------------------------------------------------
 
 const PREVIEW_CHARS = 120;
+/** Also a size cap (UTF-16 units): one character, as readers count them, can be any length. */
+const PREVIEW_UNITS = 480;
 const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' });
 
 /**
- * The first PREVIEW_CHARS characters of a query, as readers count them: a flag, an emoji with
- * modifiers, or a letter with an accent is never split.
+ * The first PREVIEW_CHARS characters of a query, as readers count them, within PREVIEW_UNITS: a
+ * flag, an emoji with modifiers, or a letter with an accent is not split, unless a single one is
+ * longer than the whole budget (then it is cut between code points).
  */
 function preview(text: string): string {
   let count = 0;
-  for (const { index } of graphemes.segment(text)) {
-    if (count === PREVIEW_CHARS) return `${text.slice(0, index)}…`;
+  for (const { index, segment } of graphemes.segment(text)) {
+    if (count === PREVIEW_CHARS || index + segment.length > PREVIEW_UNITS) {
+      if (index > 0) return `${text.slice(0, index)}…`;
+      let head = '';
+      for (const codePoint of text) {
+        if (head.length + codePoint.length > PREVIEW_UNITS) break;
+        head += codePoint;
+      }
+      return `${head}…`;
+    }
     count += 1;
   }
   return text;

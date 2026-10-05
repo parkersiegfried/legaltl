@@ -24,7 +24,7 @@ export function CrashNotice({ error }: { error: Error }) {
         <button type="button" onClick={() => window.location.reload()}>
           Reload the page
         </button>{' '}
-        If you had a document open, it is reopened when you reload.
+        If you had a document open, reload within a minute to get it back.
       </p>
     </main>
   );

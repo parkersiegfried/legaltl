@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Document, Page } from 'react-pdf';
 import 'react-pdf/dist/Page/TextLayer.css';
 import '../lib/pdfWorker';
@@ -55,21 +55,31 @@ const RENDER_MARGIN = '1500px 0px';
  * bounded on long documents. The placeholder keeps the page's real size so scrolling is stable.
  * A `pinned` page (part of the current selection) keeps its text layer wherever it is, so a long
  * highlight never loses the text it started in; only its canvas is dropped when far away.
+ * `onTextReady` reports whether the page's text layer is on screen (or the page failed to load,
+ * so waiting for it is pointless).
  */
 const LazyPage = memo(function LazyPage({
   pageNumber,
   width,
   root,
   pinned,
+  onTextReady,
 }: {
   pageNumber: number;
   width: number;
   root: HTMLElement;
   pinned: boolean;
+  onTextReady: (pageNumber: number, ready: boolean) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   const [ratio, setRatio] = useState(PAGE_RATIO);
+  const mounted = near || pinned;
+  // Not ready until its text layer renders again: after mounting, and after a width change.
+  useEffect(() => {
+    onTextReady(pageNumber, false);
+  }, [mounted, width, pageNumber, onTextReady]);
+  useEffect(() => () => onTextReady(pageNumber, false), [pageNumber, onTextReady]);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -90,15 +100,22 @@ const LazyPage = memo(function LazyPage({
       style={{ width, height: Math.round(width * ratio) }}
       data-page-number={pageNumber}
     >
-      {(near || pinned) && (
-        <Page
-          pageNumber={pageNumber}
-          width={width}
-          renderMode={near ? 'canvas' : 'none'}
-          renderTextLayer
-          renderAnnotationLayer={false}
-          onLoadSuccess={(page) => setRatio(page.originalHeight / page.originalWidth)}
-        />
+      {mounted && (
+        // Each page waits for its own data: many pages mounting at once (a long selection) must
+        // not suspend the whole viewer.
+        <Suspense fallback={null}>
+          <Page
+            pageNumber={pageNumber}
+            width={width}
+            renderMode={near ? 'canvas' : 'none'}
+            renderTextLayer
+            renderAnnotationLayer={false}
+            onLoadSuccess={(page) => setRatio(page.originalHeight / page.originalWidth)}
+            onLoadError={() => onTextReady(pageNumber, true)}
+            onRenderTextLayerSuccess={() => onTextReady(pageNumber, true)}
+            onRenderTextLayerError={() => onTextReady(pageNumber, true)}
+          />
+        </Suspense>
       )}
     </div>
   );
@@ -134,10 +151,37 @@ function useSelectedPages(root: HTMLElement): PageRange | null {
   return range;
 }
 
-function PdfView({ file, width, root }: { file: Blob; width: number; root: HTMLElement }) {
+function PdfView({
+  file,
+  width,
+  root,
+  onSelectionPending,
+}: {
+  file: Blob;
+  width: number;
+  root: HTMLElement;
+  /** Whether pages inside the current selection are still rendering their text. */
+  onSelectionPending: (pending: boolean) => void;
+}) {
   const [numPages, setNumPages] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const selected = useSelectedPages(root);
+  const [textReady, setTextReady] = useState<ReadonlySet<number>>(() => new Set());
+  const onTextReady = useCallback((pageNumber: number, ready: boolean) => {
+    setTextReady((prev) => {
+      if (prev.has(pageNumber) === ready) return prev;
+      const next = new Set(prev);
+      if (ready) next.add(pageNumber);
+      else next.delete(pageNumber);
+      return next;
+    });
+  }, []);
+  let pending = false;
+  for (let n = selected?.[0] ?? 1; selected && n <= selected[1] && !pending; n++) {
+    pending = !textReady.has(n);
+  }
+  useEffect(() => onSelectionPending(pending), [pending, onSelectionPending]);
+  useEffect(() => () => onSelectionPending(false), [onSelectionPending]);
   useEffect(() => installTextLayerSelectionFix(root), [root]);
   if (error) return <p className={styles.message}>{error}</p>;
   return (
@@ -155,6 +199,7 @@ function PdfView({ file, width, root }: { file: Blob; width: number; root: HTMLE
             width={width}
             root={root}
             pinned={selected !== null && i + 1 >= selected[0] && i + 1 <= selected[1]}
+            onTextReady={onTextReady}
           />
         ))}
     </Document>
@@ -169,6 +214,7 @@ export function DocumentViewer({
   onExplain,
 }: DocumentViewerProps) {
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
+  const [selectionPending, setSelectionPending] = useState(false);
   const measured = useWidth(scrollElement);
   // 0 until measured, so pages are not laid out at a guessed width.
   const width =
@@ -192,7 +238,14 @@ export function DocumentViewer({
           <p className={styles.message}>This PDF could not be displayed: {err.message}</p>
         )}
       >
-        {scrollElement && <PdfView file={state.document.file} width={width} root={scrollElement} />}
+        {scrollElement && (
+          <PdfView
+            file={state.document.file}
+            width={width}
+            root={scrollElement}
+            onSelectionPending={setSelectionPending}
+          />
+        )}
       </ErrorBoundary>
     );
   } else {
@@ -220,6 +273,7 @@ export function DocumentViewer({
         <SelectionPopover
           container={scrollElement}
           disabled={explainDisabled}
+          preparing={selectionPending}
           onExplain={onExplain}
         />
       )}

@@ -478,14 +478,19 @@ describe('audit list', () => {
     insert(`ab${family.repeat(130)}`);
     insert(`a${accented.repeat(130)}`);
     insert(`ab\u0000${'x'.repeat(300)}`);
+    // One character as readers count them, 20,000 code units long: the preview stays small.
+    insert(`b${'\u0301'.repeat(19_999)}`);
+    insert(`c${'\u{1F642}\u200D'.repeat(6666)}`);
     const { items } = auditListSchema.parse((await call('GET', '/api/admin/audit')).json());
     const previews = items.map((i) => i.queryPreview);
     expect(previews).toContain('🙂'.repeat(100));
     expect(previews).toContain(`a${'🙂'.repeat(119)}…`);
     expect(previews).toContain(`a${flag.repeat(70)}`);
-    expect(previews).toContain(`ab${family.repeat(118)}…`);
+    expect(previews).toContain(`ab${family.repeat(59)}…`); // the size cap, before 120 characters
     expect(previews).toContain(`a${accented.repeat(119)}…`);
     expect(previews).toContain(`ab\u0000${'x'.repeat(117)}…`);
+    expect(previews).toContain(`b${'\u0301'.repeat(479)}…`);
+    for (const p of previews) expect(p.length).toBeLessThanOrEqual(481);
   });
 
   it('filters by date range and intent, newest first, with paging', async () => {

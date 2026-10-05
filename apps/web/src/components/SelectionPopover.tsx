@@ -6,6 +6,11 @@ export interface SelectionPopoverProps {
   /** Only selections inside this element count. */
   container: HTMLElement | null;
   disabled: boolean;
+  /**
+   * Pages inside the selection are still rendering their text, so the selection does not hold
+   * all of it yet: the button waits instead of sending part of the passage.
+   */
+  preparing?: boolean;
   onExplain: (excerpt: string) => void;
 }
 
@@ -40,7 +45,12 @@ function readSelection(container: HTMLElement | null, { anywhere = false } = {})
 }
 
 /** A check-mark button next to the user's selection in the viewer (§3.2). */
-export function SelectionPopover({ container, disabled, onExplain }: SelectionPopoverProps) {
+export function SelectionPopover({
+  container,
+  disabled,
+  preparing = false,
+  onExplain,
+}: SelectionPopoverProps) {
   const [anchor, setAnchor] = useState<Anchor | null>(null);
 
   const update = useCallback(() => setAnchor(readSelection(container)), [container]);
@@ -71,9 +81,9 @@ export function SelectionPopover({ container, disabled, onExplain }: SelectionPo
       type="button"
       className={styles.check}
       style={{ top: anchor.top, left: anchor.left }}
-      disabled={disabled}
-      title="Explain the selected text"
-      aria-label="Explain the selected text"
+      disabled={disabled || preparing}
+      title={preparing ? 'Preparing the selected text…' : 'Explain the selected text'}
+      aria-label={preparing ? 'Preparing the selected text' : 'Explain the selected text'}
       // Keep the selection while clicking.
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => {
@@ -83,7 +93,7 @@ export function SelectionPopover({ container, disabled, onExplain }: SelectionPo
         setAnchor(null);
       }}
     >
-      ✓
+      {preparing ? '…' : '✓'}
     </button>
   );
 }

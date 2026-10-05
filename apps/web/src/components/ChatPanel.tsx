@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { UiError } from '../lib/api';
 import type { ResultChatEntry } from '../lib/routeResult';
 import styles from './ChatPanel.module.css';
+import { ErrorBoundary } from './ErrorBoundary';
 import { ErrorNotice } from './ErrorNotice';
 import { FileDrop, FilePickerButton } from './FileDrop';
 import { WikiRenderer } from './WikiRenderer';
@@ -72,7 +73,17 @@ export function ChatPanel({ entries, pending, onSend, onFiles }: ChatPanelProps)
           </p>
         )}
         {entries.map((entry) => (
-          <Entry key={entry.id} entry={entry} />
+          // One message that cannot be displayed does not take the chat (or the app) with it.
+          <ErrorBoundary
+            key={entry.id}
+            fallback={(err) => (
+              <div className={styles.note} role="alert">
+                This message could not be displayed ({err.message}).
+              </div>
+            )}
+          >
+            <Entry entry={entry} />
+          </ErrorBoundary>
         ))}
         {pending && <div className={styles.note}>Working…</div>}
         <div ref={endRef} />

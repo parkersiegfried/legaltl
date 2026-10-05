@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { SidebarContent } from '../lib/routeResult';
+import { ErrorBoundary } from './ErrorBoundary';
 import styles from './Sidebar.module.css';
 import { WikiRenderer } from './WikiRenderer';
 
@@ -56,12 +57,18 @@ export function Sidebar({ content, open, onToggle }: SidebarProps) {
       </header>
       <div className={styles.body} ref={bodyRef}>
         {content ? (
-          <WikiRenderer
+          // A result that cannot be displayed stays in the sidebar; the rest of the app keeps
+          // working (and keeps the session alive).
+          <ErrorBoundary
             key={content.requestId}
-            markdown={content.markdown}
-            stickyDisclaimer
-            newTabLinks
-          />
+            fallback={(err) => (
+              <p className={styles.empty} role="alert">
+                This explanation could not be displayed ({err.message}). Try asking again.
+              </p>
+            )}
+          >
+            <WikiRenderer markdown={content.markdown} stickyDisclaimer newTabLinks />
+          </ErrorBoundary>
         ) : (
           <p className={styles.empty}>
             Highlight text in the document and click ✓, or ask a question in the chat. Explanations
