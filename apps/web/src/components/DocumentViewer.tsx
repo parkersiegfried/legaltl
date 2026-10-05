@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Document, Page } from 'react-pdf';
 import 'react-pdf/dist/Page/TextLayer.css';
 import '../lib/pdfWorker';
+import { installTextLayerSelectionFix } from '../lib/pdfSelection';
 import styles from './DocumentViewer.module.css';
 import { ErrorBoundary } from './ErrorBoundary';
 import { FileDrop, FilePickerButton } from './FileDrop';
@@ -30,52 +31,76 @@ export interface DocumentViewerProps {
 const PAGE_RATIO = 11 / 8.5;
 const MAX_PAGE_WIDTH = 900;
 
-function useWidth(ref: React.RefObject<HTMLElement | null>): number {
+function useWidth(element: HTMLElement | null): number {
   const [width, setWidth] = useState(0);
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+    if (!element) return;
     const observer = new ResizeObserver(([entry]) => {
       if (entry) setWidth(Math.floor(entry.contentRect.width));
     });
-    observer.observe(el);
+    observer.observe(element);
     return () => observer.disconnect();
-  }, [ref]);
+  }, [element]);
   return width;
 }
 
-/** Renders a PDF page (with its text layer) once it comes near the viewport. */
-function LazyPage({ pageNumber, width }: { pageNumber: number; width: number }) {
+/** How far outside the visible area pages stay rendered. */
+const RENDER_MARGIN = '1500px 0px';
+
+/**
+ * A PDF page that renders (canvas and text layer) only while it is within RENDER_MARGIN of the
+ * visible part of the viewer, and is unmounted again when it scrolls far away, so memory stays
+ * bounded on long documents. The placeholder keeps the page's real size so scrolling is stable.
+ */
+function LazyPage({
+  pageNumber,
+  width,
+  root,
+}: {
+  pageNumber: number;
+  width: number;
+  root: HTMLElement;
+}) {
   const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
+  const [near, setNear] = useState(false);
+  const [ratio, setRatio] = useState(PAGE_RATIO);
   useEffect(() => {
     const el = ref.current;
-    if (!el || visible) return;
+    if (!el) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) setVisible(true);
+        const entry = entries.at(-1);
+        if (entry) setNear(entry.isIntersecting);
       },
-      { rootMargin: '1500px 0px' },
+      { root, rootMargin: RENDER_MARGIN },
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [visible]);
+  }, [root]);
   return (
     <div
       ref={ref}
       className={styles.page}
-      style={visible ? undefined : { width, height: Math.round(width * PAGE_RATIO) }}
+      style={{ width, height: Math.round(width * ratio) }}
+      data-page-number={pageNumber}
     >
-      {visible && (
-        <Page pageNumber={pageNumber} width={width} renderTextLayer renderAnnotationLayer={false} />
+      {near && (
+        <Page
+          pageNumber={pageNumber}
+          width={width}
+          renderTextLayer
+          renderAnnotationLayer={false}
+          onLoadSuccess={(page) => setRatio(page.originalHeight / page.originalWidth)}
+        />
       )}
     </div>
   );
 }
 
-function PdfView({ file, width }: { file: Blob; width: number }) {
+function PdfView({ file, width, root }: { file: Blob; width: number; root: HTMLElement }) {
   const [numPages, setNumPages] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => installTextLayerSelectionFix(root), [root]);
   if (error) return <p className={styles.message}>{error}</p>;
   return (
     <Document
@@ -86,7 +111,7 @@ function PdfView({ file, width }: { file: Blob; width: number }) {
     >
       {width > 0 &&
         Array.from({ length: numPages }, (_, i) => (
-          <LazyPage key={i + 1} pageNumber={i + 1} width={width} />
+          <LazyPage key={i + 1} pageNumber={i + 1} width={width} root={root} />
         ))}
     </Document>
   );
@@ -99,8 +124,8 @@ export function DocumentViewer({
   onFiles,
   onExplain,
 }: DocumentViewerProps) {
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const width = Math.min(useWidth(scrollRef) - 32, MAX_PAGE_WIDTH);
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
+  const width = Math.min(useWidth(scrollElement) - 32, MAX_PAGE_WIDTH);
 
   let content: React.ReactNode;
   if (state.status === 'empty') {
@@ -120,7 +145,7 @@ export function DocumentViewer({
           <p className={styles.message}>This PDF could not be displayed: {err.message}</p>
         )}
       >
-        <PdfView file={state.document.file} width={width} />
+        {scrollElement && <PdfView file={state.document.file} width={width} root={scrollElement} />}
       </ErrorBoundary>
     );
   } else {
@@ -141,12 +166,12 @@ export function DocumentViewer({
           <FilePickerButton onFiles={onFiles} label="Replace…" />
         </div>
       )}
-      <div className={styles.scroll} ref={scrollRef}>
+      <div className={styles.scroll} ref={setScrollElement}>
         {content}
       </div>
       {state.status === 'ready' && (
         <SelectionPopover
-          containerRef={scrollRef}
+          container={scrollElement}
           disabled={explainDisabled}
           onExplain={onExplain}
         />

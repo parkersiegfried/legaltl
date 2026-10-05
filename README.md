@@ -61,8 +61,11 @@ PDFs without a text layer are rejected with `PDF_NO_TEXT_LAYER` unless local OCR
 - macOS: `brew install ocrmypdf`
 - Debian/Ubuntu: `apt install ocrmypdf`
 
-With `ocr.enabled: auto` (the default) the server detects `ocrmypdf` at startup and logs whether
-OCR is available. `true` makes it required (startup fails without it); `false` turns it off.
+Both packages bring Tesseract and Ghostscript, which OCR also needs. With `ocr.enabled: auto` (the
+default) the server checks at startup that `ocrmypdf`, `tesseract` and `gs` run, and logs whether
+OCR is available (and what is missing). `true` makes it required (startup fails without it);
+`false` turns it off. OCR works in a private temporary folder that is deleted when the run ends or
+is cancelled; folders left by a crashed server are removed at the next start.
 
 ## Manual test checklist (web app)
 
@@ -76,15 +79,26 @@ real `ANTHROPIC_API_KEY` in `.env`. Tick each item:
 - [ ] "Replace…" and "Open file…" open the file picker and accept .pdf and .docx.
 - [ ] A .txt file, a renamed file (e.g. a .txt renamed to .pdf), and a file over the size limit
       each show an error with message, code, and request ID; the previous document stays open.
-- [ ] Dropping two files at once asks for one file at a time.
+- [ ] Dropping two files at once asks for one file at a time. Dropping a second file while the
+      first is still being checked asks you to wait.
+- [ ] Dropping a file on the sidebar (outside the drop zones) does nothing.
+- [ ] A file that is too complex (e.g. a huge table-heavy .docx) is rejected with
+      `UPLOAD_TOO_LARGE` and the app stays responsive.
 - [ ] A scanned PDF without OCR installed is rejected with `PDF_NO_TEXT_LAYER`. With `ocrmypdf`
       installed, the chat says OCR is running, then the OCR'd PDF opens with selectable text.
-- [ ] A 300-page PDF scrolls smoothly (pages render as they come into view).
+- [ ] While OCR runs, dropping a .txt shows `UPLOAD_BAD_TYPE` and the OCR progress continues; the
+      OCR'd PDF still opens.
+- [ ] A 300-page PDF scrolls smoothly (pages render as they come into view) and the tab's memory
+      stays flat while scrolling to the end (pages far from view are released).
+- [ ] Links in a .docx contract open in a new tab.
 
 **Highlight**
 
 - [ ] Selecting text in the PDF or DOCX shows a ✓ button next to the selection; clicking empty
       space or collapsing the selection hides it. Selecting text outside the viewer does not.
+      Scrolling the selection out of view hides the button.
+- [ ] Dragging a selection past the end of a PDF line selects only up to that line, not the
+      rest of the page.
 - [ ] ✓ on a severability clause (sample data) opens "[SAMPLE] Severability" in the sidebar, with
       `[WIKI_DISCLAIMER]` at the top. In an employment contract it scrolls to the employment
       section.
@@ -104,6 +118,9 @@ real `ANTHROPIC_API_KEY` in `.env`. Tick each item:
 - [ ] Questions work with no document open.
 - [ ] Enter sends; Shift+Enter adds a new line; Send is disabled while a request runs.
 - [ ] With the server stopped, sending shows "Could not reach the server".
+- [ ] Loading the page while the server is down shows "Could not reach the server" once; after
+      starting the server, opening a file works without reloading.
+- [ ] Links in answers open in a new tab; images in answers from other sites do not load.
 
 **Sidebar**
 
@@ -113,12 +130,15 @@ real `ANTHROPIC_API_KEY` in `.env`. Tick each item:
 
 **Session**
 
-- [ ] Reloading the tab keeps the session: a question still sees the document (e.g. "what type of
-      contract is this?").
+- [ ] Reloading the tab keeps the session and shows the document again ("Reopened your document");
+      a question still sees it (e.g. "what type of contract is this?"). Reloading during OCR
+      resumes the OCR progress.
 - [ ] Server log shows `session.purged` with reason `closed` about 10 s after closing the tab.
-- [ ] Two tabs get two different sessions (`legaltl.sessionId` in sessionStorage differs).
-- [ ] After the server purges the session (e.g. restart the server), the next heartbeat starts a
-      new session and the chat says the document must be opened again.
+- [ ] Two tabs get two different sessions (`legaltl.sessionId` in sessionStorage differs), also
+      when the second tab is a duplicate of the first (browser "Duplicate tab").
+- [ ] After the server purges the session (e.g. restart the server), the next heartbeat (or the
+      next question or upload) starts a new session and the chat says the document must be
+      opened again.
 
 **Wiki**
 

@@ -56,7 +56,12 @@ export function Sidebar({ content, open, onToggle }: SidebarProps) {
       </header>
       <div className={styles.body} ref={bodyRef}>
         {content ? (
-          <WikiRenderer key={content.requestId} markdown={content.markdown} stickyDisclaimer />
+          <WikiRenderer
+            key={content.requestId}
+            markdown={content.markdown}
+            stickyDisclaimer
+            newTabLinks
+          />
         ) : (
           <p className={styles.empty}>
             Highlight text in the document and click ✓, or ask a question in the chat. Explanations

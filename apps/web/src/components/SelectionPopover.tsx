@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { normalizeExcerpt } from '../lib/selection';
 import styles from './SelectionPopover.module.css';
 
 export interface SelectionPopoverProps {
   /** Only selections inside this element count. */
-  containerRef: RefObject<HTMLElement | null>;
+  container: HTMLElement | null;
   disabled: boolean;
   onExplain: (excerpt: string) => void;
 }
@@ -28,6 +28,8 @@ function readSelection(container: HTMLElement | null): Anchor | null {
   const rects = [...range.getClientRects()].filter((r) => r.width > 0 || r.height > 0);
   const last = rects.at(-1) ?? range.getBoundingClientRect();
   const bounds = container.getBoundingClientRect();
+  // Hidden while the end of the selection is scrolled out of the viewer.
+  if (last.bottom < bounds.top || last.top > bounds.bottom) return null;
   // Just after the end of the selection, kept inside the viewer.
   const top = Math.min(Math.max(last.bottom + 4, bounds.top), bounds.bottom - BUTTON_SIZE);
   const left = Math.min(Math.max(last.right + 4, bounds.left), bounds.right - BUTTON_SIZE - 8);
@@ -35,13 +37,12 @@ function readSelection(container: HTMLElement | null): Anchor | null {
 }
 
 /** A check-mark button next to the user's selection in the viewer (§3.2). */
-export function SelectionPopover({ containerRef, disabled, onExplain }: SelectionPopoverProps) {
+export function SelectionPopover({ container, disabled, onExplain }: SelectionPopoverProps) {
   const [anchor, setAnchor] = useState<Anchor | null>(null);
 
-  const update = useCallback(() => setAnchor(readSelection(containerRef.current)), [containerRef]);
+  const update = useCallback(() => setAnchor(readSelection(container)), [container]);
 
   useEffect(() => {
-    const container = containerRef.current;
     // Show once the selection is finished (mouse or keyboard); hide as soon as it collapses.
     const onSelectionChange = () => {
       const selection = document.getSelection();
@@ -59,7 +60,7 @@ export function SelectionPopover({ containerRef, disabled, onExplain }: Selectio
       container?.removeEventListener('scroll', update);
       window.removeEventListener('resize', update);
     };
-  }, [containerRef, update]);
+  }, [container, update]);
 
   if (!anchor) return null;
   return (

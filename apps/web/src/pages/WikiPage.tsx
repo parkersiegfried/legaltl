@@ -35,7 +35,13 @@ export function WikiPage() {
   // Scroll to #section once the page has rendered (the browser tried before it existed).
   useEffect(() => {
     if (load.status !== 'ok' || !window.location.hash) return;
-    const id = decodeURIComponent(window.location.hash.slice(1));
+    const raw = window.location.hash.slice(1);
+    let id = raw;
+    try {
+      id = decodeURIComponent(raw);
+    } catch {
+      // Malformed percent-encoding: look the hash up as written.
+    }
     document.getElementById(id)?.scrollIntoView({ block: 'start' });
   }, [load.status, slug]);
 

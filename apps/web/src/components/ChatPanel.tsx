@@ -32,7 +32,7 @@ function Entry({ entry }: { entry: ChatEntry }) {
     case 'markdown':
       return (
         <div className={`${styles.bubble} ${styles.reply}`}>
-          <WikiRenderer markdown={entry.markdown} />
+          <WikiRenderer markdown={entry.markdown} newTabLinks />
         </div>
       );
     case 'error':

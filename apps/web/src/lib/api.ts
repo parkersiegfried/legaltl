@@ -32,6 +32,24 @@ export class UiError extends Error {
   }
 }
 
+const UNREACHABLE = 'Could not reach the server. Check that it is running and try again.';
+
+/** The API's error body, or a generic message. A gateway error with no API body means the dev
+ * proxy could not reach the server. */
+function errorFromResponse(res: Response, body: unknown): UiError {
+  const parsed = apiErrorSchema.safeParse(body);
+  if (parsed.success) {
+    const { message, code, requestId } = parsed.data;
+    return new UiError(message, code, requestId);
+  }
+  if ([502, 503, 504].includes(res.status)) return new UiError(UNREACHABLE);
+  return new UiError(
+    `The server returned an unexpected error (HTTP ${res.status}).`,
+    null,
+    res.headers.get('x-request-id'),
+  );
+}
+
 async function request<S extends z.ZodType>(
   path: string,
   init: RequestInit,
@@ -42,17 +60,10 @@ async function request<S extends z.ZodType>(
     res = await fetch(path, init);
   } catch (err) {
     if (init.signal?.aborted) throw err;
-    throw new UiError('Could not reach the server. Check that it is running and try again.');
+    throw new UiError(UNREACHABLE);
   }
   const body: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const parsed = apiErrorSchema.safeParse(body);
-    if (parsed.success) {
-      const { message, code, requestId } = parsed.data;
-      throw new UiError(message, code, requestId);
-    }
-    throw new UiError(`The server returned an unexpected error (HTTP ${res.status}).`);
-  }
+  if (!res.ok) throw errorFromResponse(res, body);
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
     throw new UiError(
@@ -98,15 +109,9 @@ export const api = {
   /** The bytes the server holds for the session's document (used after OCR). */
   documentBlob: async (sessionId: string): Promise<Blob> => {
     const res = await fetch(`/api/session/document?${sessionQuery(sessionId)}`).catch(() => {
-      throw new UiError('Could not reach the server. Check that it is running and try again.');
+      throw new UiError(UNREACHABLE);
     });
-    if (!res.ok) {
-      const parsed = apiErrorSchema.safeParse(await res.json().catch(() => null));
-      if (parsed.success) {
-        throw new UiError(parsed.data.message, parsed.data.code, parsed.data.requestId);
-      }
-      throw new UiError(`Could not load the document (HTTP ${res.status}).`);
-    }
+    if (!res.ok) throw errorFromResponse(res, await res.json().catch(() => null));
     return res.blob();
   },
 
