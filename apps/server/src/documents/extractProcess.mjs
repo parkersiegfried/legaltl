@@ -6,7 +6,7 @@
 //
 // Input (one IPC message): the worker's workerData plus { memoryMB }.
 // Output (one IPC message): the worker's result, or { ok: false, reason: 'too_large' } when the
-// process grows past memoryMB, or { ok: false, reason: 'unreadable', errorName } when the worker
+// process grows past memoryMB after the worker's libraries have loaded, or { ok: false, reason: 'unreadable', errorName } when the worker
 // fails. The process exits after sending it.
 import { Worker } from 'node:worker_threads';
 
@@ -17,7 +17,6 @@ const MEMORY_CHECK_MS = 100;
 process.on('disconnect', () => process.exit(1));
 
 process.once('message', ({ memoryMB, ...workerData }) => {
-  const baselineRss = process.memoryUsage.rss();
   const worker = new Worker(new URL('./extractWorker.mjs', import.meta.url), {
     workerData,
     resourceLimits: { maxOldGenerationSizeMb: memoryMB },
@@ -28,18 +27,27 @@ process.once('message', ({ memoryMB, ...workerData }) => {
   worker.stderr.resume();
 
   let sent = false;
+  let memoryCheck;
   const send = (result) => {
     if (sent) return;
     sent = true;
     clearInterval(memoryCheck);
     process.send(result, () => process.exit(0));
   };
-  const memoryCheck = setInterval(() => {
-    if (process.memoryUsage.rss() - baselineRss > memoryMB * MB) {
-      send({ ok: false, reason: 'too_large' });
+  worker.on('message', (message) => {
+    if (!message?.ready) {
+      send(message);
+      return;
     }
-  }, MEMORY_CHECK_MS);
-  worker.once('message', send);
+    // Measured from here: the worker's libraries are loaded, the document not yet parsed.
+    const baselineRss = process.memoryUsage.rss();
+    memoryCheck = setInterval(() => {
+      if (process.memoryUsage.rss() - baselineRss > memoryMB * MB) {
+        send({ ok: false, reason: 'too_large' });
+      }
+    }, MEMORY_CHECK_MS);
+    worker.postMessage('go');
+  });
   worker.once('error', (err) =>
     send(
       err?.code === 'ERR_WORKER_OUT_OF_MEMORY'

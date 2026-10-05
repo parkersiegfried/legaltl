@@ -11,7 +11,7 @@ import {
   type PageInput,
   type SectionTags,
 } from '@legaltl/shared';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { TagPicker } from '../../components/TagPicker';
 import { WikiRenderer } from '../../components/WikiRenderer';
@@ -57,6 +57,12 @@ function own<T>(record: Record<string, T>, key: string): T | undefined {
   return Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
+/**
+ * A heading whose anchor is "__proto__" cannot carry section tags: section tags travel as a JSON
+ * object keyed by anchor, and that key is refused (it would change the object's prototype).
+ */
+const UNTAGGABLE_ANCHOR = '__proto__';
+
 /** Router state passed to the editor when it opens a page just created. */
 interface EditorLocationState {
   /** The confirmation after creating the page here. */
@@ -98,6 +104,16 @@ export function EditorForm({
   const [droppedTags] = useState(
     () => (location.state as EditorLocationState | null)?.droppedTags ?? [],
   );
+  // The notices are for this visit only: clear them from history so a reload or Back does not
+  // show them again, out of date.
+  useEffect(() => {
+    if (location.state !== null) {
+      void navigate(
+        { pathname: location.pathname, search: location.search, hash: location.hash },
+        { replace: true, state: null },
+      );
+    }
+  }, [location, navigate]);
   const [remapTarget, setRemapTarget] = useState<Record<string, string>>({});
 
   const sections = useMemo(() => parseSections(form.bodyMd), [form.bodyMd]);
@@ -271,11 +287,13 @@ export function EditorForm({
                   onChange={(e) => setRemapTarget({ ...remapTarget, [anchor]: e.target.value })}
                 >
                   <option value="">Remap to…</option>
-                  {sections.map((s) => (
-                    <option key={s.anchor} value={s.anchor}>
-                      {s.heading}
-                    </option>
-                  ))}
+                  {sections
+                    .filter((s) => s.anchor !== UNTAGGABLE_ANCHOR)
+                    .map((s) => (
+                      <option key={s.anchor} value={s.anchor}>
+                        {s.heading}
+                      </option>
+                    ))}
                 </select>
                 <button
                   type="button"
@@ -334,12 +352,18 @@ export function EditorForm({
           <div key={section.anchor} className={styles.section}>
             <strong>{section.heading}</strong>{' '}
             <code className={styles.muted}>#{section.anchor}</code>
-            <TagPicker
-              label={`Tags for section ${section.heading}`}
-              vocabulary={vocabulary}
-              value={own(form.sectionTags, section.anchor) ?? []}
-              onChange={(refs) => setSectionTags(section.anchor, refs)}
-            />
+            {section.anchor === UNTAGGABLE_ANCHOR ? (
+              <p className={styles.muted}>
+                This heading cannot have section tags. Rename it to tag this section.
+              </p>
+            ) : (
+              <TagPicker
+                label={`Tags for section ${section.heading}`}
+                vocabulary={vocabulary}
+                value={own(form.sectionTags, section.anchor) ?? []}
+                onChange={(refs) => setSectionTags(section.anchor, refs)}
+              />
+            )}
           </div>
         ))}
       </form>

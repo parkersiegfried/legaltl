@@ -56,6 +56,13 @@ describe('EditorForm', () => {
     expect(tagged).toContain('#constructor');
   });
 
+  it('does not offer tags for a "__proto__" heading (it cannot be sent as a key)', () => {
+    const html = render({ page: page({ bodyMd: '## `__proto__`\n\nText.\n\n## Other\n\nText.' }) });
+    expect(html).toContain('This heading cannot have section tags');
+    expect(html).toContain('Tags for section Other');
+    expect(html).not.toContain('Tags for section __proto__');
+  });
+
   it('shows audit tags that promotion could not add', () => {
     const html = render(
       { page: page({ status: 'draft' }) },

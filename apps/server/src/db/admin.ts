@@ -16,7 +16,7 @@ import {
   type TagInput,
   type TagUsage,
 } from '@legaltl/shared';
-import { and, asc, count, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, lt, type SQL } from 'drizzle-orm';
 import { AppError, NotFoundError } from '../errors';
 import type { Db } from './client';
 import { auditExplanations, dimensions, pages, pageTags, sectionTags, tags } from './schema';
@@ -329,6 +329,20 @@ export function deletePage(db: Db, id: number): void {
 // --- Audit log ------------------------------------------------------------------------------------
 
 const PREVIEW_CHARS = 120;
+const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' });
+
+/**
+ * The first PREVIEW_CHARS characters of a query, as readers count them: a flag, an emoji with
+ * modifiers, or a letter with an accent is never split.
+ */
+function preview(text: string): string {
+  let count = 0;
+  for (const { index } of graphemes.segment(text)) {
+    if (count === PREVIEW_CHARS) return `${text.slice(0, index)}…`;
+    count += 1;
+  }
+  return text;
+}
 
 export function listAudit(db: Db, query: AuditListQuery): AuditList {
   const conditions: SQL[] = [];
@@ -348,7 +362,9 @@ export function listAudit(db: Db, query: AuditListQuery): AuditList {
       createdAt: auditExplanations.createdAt,
       source: auditExplanations.source,
       intent: auditExplanations.intent,
-      preview: sql<string>`substr(${auditExplanations.queryText}, 1, ${PREVIEW_CHARS + 1})`,
+      // The whole text (at most query.maxTextChars): truncated below by what readers see as
+      // characters, which SQL cannot do.
+      queryText: auditExplanations.queryText,
       promotedPageId: auditExplanations.promotedPageId,
     })
     .from(auditExplanations)
@@ -359,19 +375,14 @@ export function listAudit(db: Db, query: AuditListQuery): AuditList {
     .all();
   return {
     total,
-    items: rows.map((row) => {
-      // Characters as SQLite's substr counts them (code points), so emoji are never split.
-      const chars = Array.from(row.preview);
-      return {
-        id: row.id,
-        createdAt: row.createdAt.getTime(),
-        source: row.source,
-        intent: row.intent,
-        queryPreview:
-          chars.length > PREVIEW_CHARS ? `${chars.slice(0, PREVIEW_CHARS).join('')}…` : row.preview,
-        promotedPageId: row.promotedPageId,
-      };
-    }),
+    items: rows.map((row) => ({
+      id: row.id,
+      createdAt: row.createdAt.getTime(),
+      source: row.source,
+      intent: row.intent,
+      queryPreview: preview(row.queryText),
+      promotedPageId: row.promotedPageId,
+    })),
   };
 }
 

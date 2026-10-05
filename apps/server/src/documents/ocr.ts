@@ -122,22 +122,26 @@ export function createOcrEngine({ exec = defaultExec, tmpRoot }: OcrEngineOption
   };
 }
 
+/** No OCR run takes this long, so an older directory is stale whatever process ID it carries. */
+const STALE_OCR_DIR_MS = 24 * 60 * 60 * 1000;
+
 /**
- * Delete per-run OCR directories left by server processes that stopped mid-OCR. A directory whose
- * process is still running (another instance of the server, say on another port) is left alone.
- * Best effort: only directories owned by this user are removed, and a failure is logged, never
- * thrown (startup must not depend on the shared temp directory).
+ * Delete per-run OCR directories left by server processes that stopped mid-OCR. Call it at startup,
+ * before this server can start any OCR: a directory carrying this process's own ID is then left
+ * over from an earlier process that had the same ID (as in a restarted container). A directory
+ * of another process that is still running (a second instance, say on another port) is kept,
+ * unless it is more than a day old (its ID now belongs to some other process). Best effort: only
+ * directories owned by this user are removed, and a failure is logged, never thrown (startup
+ * must not depend on the shared temp directory).
  */
 export async function sweepStaleOcrDirs(
   log: PipelineLogger,
   tmpRoot: string = tmpdir(),
+  now = Date.now(),
 ): Promise<void> {
   let names: string[];
   try {
-    names = (await readdir(tmpRoot)).filter((name) => {
-      const match = OCR_DIR_NAME.exec(name);
-      return match !== null && !(match[1] !== undefined && processExists(Number(match[1])));
-    });
+    names = (await readdir(tmpRoot)).filter((name) => OCR_DIR_NAME.test(name));
   } catch (err) {
     log.warn({ code: (err as NodeJS.ErrnoException).code }, 'could not list the temp directory');
     return;
@@ -150,6 +154,13 @@ export async function sweepStaleOcrDirs(
     try {
       const info = await lstat(path);
       if (!info.isDirectory() || (uid !== undefined && info.uid !== uid)) continue;
+      const pid = OCR_DIR_NAME.exec(name)?.[1];
+      const inUse =
+        pid !== undefined &&
+        Number(pid) !== process.pid &&
+        processExists(Number(pid)) &&
+        now - info.mtimeMs < STALE_OCR_DIR_MS;
+      if (inUse) continue;
       await rm(path, { recursive: true, force: true });
       removed += 1;
     } catch {

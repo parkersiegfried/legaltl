@@ -451,7 +451,7 @@ describe('admin pages: anchors that are names of object properties', () => {
 });
 
 describe('audit list', () => {
-  it('truncates previews by characters, never inside an emoji', async () => {
+  it('truncates previews by characters as readers see them (emoji, flags, accents)', async () => {
     const { login, call } = setup();
     await login();
     const insert = (queryText: string) =>
@@ -469,12 +469,23 @@ describe('audit list', () => {
           outputMd: 'out',
         })
         .run();
+    const flag = '🇺🇸';
+    const family = '👨‍👩‍👧';
+    const accented = 'e\u0301';
     insert('🙂'.repeat(100));
     insert(`a${'🙂'.repeat(130)}`);
+    insert(`a${flag.repeat(70)}`);
+    insert(`ab${family.repeat(130)}`);
+    insert(`a${accented.repeat(130)}`);
+    insert(`ab\u0000${'x'.repeat(300)}`);
     const { items } = auditListSchema.parse((await call('GET', '/api/admin/audit')).json());
     const previews = items.map((i) => i.queryPreview);
     expect(previews).toContain('🙂'.repeat(100));
     expect(previews).toContain(`a${'🙂'.repeat(119)}…`);
+    expect(previews).toContain(`a${flag.repeat(70)}`);
+    expect(previews).toContain(`ab${family.repeat(118)}…`);
+    expect(previews).toContain(`a${accented.repeat(119)}…`);
+    expect(previews).toContain(`ab\u0000${'x'.repeat(117)}…`);
   });
 
   it('filters by date range and intent, newest first, with paging', async () => {

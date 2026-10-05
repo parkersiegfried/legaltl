@@ -4,7 +4,8 @@
 // do not get the TypeScript loader in every environment (tsx, Vitest).
 //
 // Input (workerData): { kind: 'pdf' | 'docx', bytes: Uint8Array, maxPages, wordsPerPage, maxXmlBytes }
-// Output (one message): { ok: true, text, pageCount, pageCountMethod }
+// Protocol: posts { ready: true } once its libraries are loaded, waits for any message, then posts
+// one result: { ok: true, text, pageCount, pageCountMethod }
 //                     | { ok: false, reason: 'unreadable' | 'encrypted' | 'not_docx'
 //                                          | 'too_many_pages' | 'too_large', pageCount? }
 // Never logs or prints document content.
@@ -572,5 +573,12 @@ async function run({ kind, bytes, maxPages, wordsPerPage, maxXmlBytes }) {
 }
 
 if (parentPort && workerData) {
-  parentPort.postMessage(await run(workerData));
+  // Libraries are loaded: say so and wait for the go-ahead, so the memory watchdog in
+  // extractProcess.mjs counts only what the document itself costs.
+  const port = parentPort;
+  await new Promise((resolve) => {
+    port.once('message', resolve);
+    port.postMessage({ ready: true });
+  });
+  port.postMessage(await run(workerData));
 }

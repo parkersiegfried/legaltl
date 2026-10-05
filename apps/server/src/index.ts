@@ -21,6 +21,9 @@ try {
   const db = openDatabase(resolveDatabasePath(config));
   runMigrations(db);
   const ocr = await detectOcr(config.ocr.enabled, { log: logger });
+  // Before any OCR can start here: removes OCR temp directories left by servers that stopped
+  // mid-OCR (those of other running servers are kept).
+  await sweepStaleOcrDirs(logger);
   const app = buildApp({ config, logger, db, providers, ocr, admin });
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
@@ -31,8 +34,6 @@ try {
   }
 
   await app.listen({ host: config.server.host, port: config.server.port });
-  // Removes OCR temp directories left by servers that stopped mid-OCR (running ones are skipped).
-  await sweepStaleOcrDirs(logger);
 } catch (err) {
   logger.fatal({ err }, 'server failed to start');
   process.exitCode = 1;

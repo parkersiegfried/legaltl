@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
@@ -219,24 +219,24 @@ describe('OCR process handling', () => {
     expect((await readdir(tmpRoot)).sort()).toEqual(['legaltl-ocr-not-a-dir', 'unrelated']);
   });
 
-  it('sweepStaleOcrDirs leaves directories of running servers alone', async () => {
+  it('sweepStaleOcrDirs keeps directories of other running servers, and removes the rest', async () => {
     const exited = spawn(process.execPath, ['-e', '']);
     await once(exited, 'exit');
-    await mkdir(join(tmpRoot, `legaltl-ocr-${process.pid}-live`));
-    await mkdir(join(tmpRoot, `legaltl-ocr-${exited.pid}-dead`));
-    await sweepStaleOcrDirs(captureLogs().logger, tmpRoot);
-    expect(await readdir(tmpRoot)).toEqual([`legaltl-ocr-${process.pid}-live`]);
-  });
-
-  it("a sweep while a job runs does not touch the job's directory", async () => {
-    let swept!: Promise<void>;
-    const exec: ExecFn = async (_cmd, args) => {
-      swept = sweepStaleOcrDirs(captureLogs().logger, tmpRoot);
-      await swept;
-      await writeFile(args.at(-1)!, OUTPUT);
-    };
-    const out = await createOcrEngine({ exec, tmpRoot }).run(INPUT);
-    expect(out).toEqual(OUTPUT);
+    const running = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)']);
+    try {
+      await mkdir(join(tmpRoot, `legaltl-ocr-${running.pid}-live`));
+      await mkdir(join(tmpRoot, `legaltl-ocr-${running.pid}-ancient`));
+      const dayAgo = new Date(Date.now() - 25 * 60 * 60 * 1000);
+      await utimes(join(tmpRoot, `legaltl-ocr-${running.pid}-ancient`), dayAgo, dayAgo);
+      await mkdir(join(tmpRoot, `legaltl-ocr-${exited.pid}-dead`));
+      // Same ID as this process: left by an earlier process with that ID (restarted container).
+      await mkdir(join(tmpRoot, `legaltl-ocr-${process.pid}-previous`));
+      await writeFile(join(tmpRoot, `legaltl-ocr-${process.pid}-previous`, 'input.pdf'), 'x');
+      await sweepStaleOcrDirs(captureLogs().logger, tmpRoot);
+      expect(await readdir(tmpRoot)).toEqual([`legaltl-ocr-${running.pid}-live`]);
+    } finally {
+      running.kill();
+    }
   });
 
   it('sweepStaleOcrDirs never throws (startup must not depend on the temp directory)', async () => {

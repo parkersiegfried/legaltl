@@ -1,4 +1,4 @@
-import { fork } from 'node:child_process';
+import { fork, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { AppConfig, DocumentKind } from '@legaltl/shared';
 import { z } from 'zod';
@@ -135,13 +135,19 @@ function extractInProcess(
       reject(abortReason(signal));
       return;
     }
-    const child = fork(PROCESS_PATH, [], {
-      // No loaders or flags from the server's own command line: the script is plain JavaScript.
-      execArgv: [],
-      serialization: 'advanced',
-      // Library warnings stay out of the server's output: they can describe document internals.
-      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-    });
+    let child: ChildProcess;
+    try {
+      child = fork(PROCESS_PATH, [], {
+        // No loaders or flags from the server's own command line: the script is plain JavaScript.
+        execArgv: [],
+        serialization: 'advanced',
+        // Library warnings stay out of the server's output: they can describe document internals.
+        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      });
+    } catch (err) {
+      reject(cannotStartError(err));
+      return;
+    }
 
     // The promise settles once the process has exited, so the next extraction never overlaps it.
     let outcome: (() => void) | null = null;
@@ -182,8 +188,10 @@ function extractInProcess(
         }
       };
     });
-    child.once('error', (err) => {
-      stopWith(() => reject(err));
+    // `on`, not `once`: a failed start can be followed by a failed write to its channel, and an
+    // 'error' event without a listener would take the whole server down.
+    child.on('error', (err) => {
+      stopWith(() => reject(cannotStartError(err)));
       // A process that never started emits no 'exit'.
       if (child.pid === undefined) finish(() => {});
     });
@@ -192,13 +200,30 @@ function extractInProcess(
         reject(new Error(`Extraction process exited (code ${code}, signal ${exitSignal})`)),
       ),
     );
-    child.send({
-      kind,
-      bytes,
-      maxPages: limits.maxPages,
-      wordsPerPage: limits.docxWordsPerPageFallback,
-      maxXmlBytes: Math.floor((limits.extractMemoryMB * MB) / 32),
-      memoryMB: limits.extractMemoryMB,
-    });
+    // Without a channel the start failed, and the 'error' event above reports it.
+    if (!child.connected) return;
+    child.send(
+      {
+        kind,
+        bytes,
+        maxPages: limits.maxPages,
+        wordsPerPage: limits.docxWordsPerPageFallback,
+        maxXmlBytes: Math.floor((limits.extractMemoryMB * MB) / 32),
+        memoryMB: limits.extractMemoryMB,
+      },
+      // With a callback, a failed send is reported here instead of as an 'error' event.
+      (err) => {
+        if (err) stopWith(() => reject(cannotStartError(err)));
+      },
+    );
   });
+}
+
+/** The extraction process could not be started or reached (e.g. the Node binary was removed). */
+function cannotStartError(cause: unknown): AppError {
+  return new AppError(
+    'INTERNAL_ERROR',
+    'The server could not start reading this document. Try again; if it keeps failing, restart the server.',
+    { cause },
+  );
 }

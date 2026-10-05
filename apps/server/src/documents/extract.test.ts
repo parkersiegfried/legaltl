@@ -425,6 +425,28 @@ describe('extractDocument: damaged and hostile files', () => {
     }
   }, 90_000);
 
+  it('reads small documents at the smallest allowed extractMemoryMB (library start-up is not counted)', async () => {
+    const tiny = { ...limits, extractMemoryMB: 64 };
+    expect((await extractDocument('pdf', await makePdf(), { limits: tiny })).pageCount).toBe(1);
+    const docx = await rawDocx({ body: para('A short lease.') });
+    expect((await extractDocument('docx', docx, { limits: tiny })).text.trim()).toBe(
+      'A short lease.',
+    );
+  });
+
+  it('a process that cannot start (Node binary gone) fails the upload, not the server', async () => {
+    const execPath = process.execPath;
+    process.execPath = '/nonexistent/node';
+    try {
+      await expectCode(extractDocument('pdf', await makePdf(), { limits }), 'INTERNAL_ERROR');
+    } finally {
+      process.execPath = execPath;
+    }
+    // Give a stray 'error' event time to surface (it would fail this run as unhandled).
+    await new Promise((r) => setTimeout(r, 200));
+    expect((await extractDocument('pdf', await makePdf(), { limits })).pageCount).toBe(1);
+  });
+
   it('a signal aborted before the call rejects at once and does not hold the queue', async () => {
     const controller = new AbortController();
     const stop = new Error('ticket aborted while the body arrived');
