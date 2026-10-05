@@ -117,7 +117,7 @@ describe('SessionClient', () => {
     const client = new SessionClient(cb);
     vi.useFakeTimers();
     const started = client.start();
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(3000);
     await started;
     expect(client.id).not.toBe(id);
     expect(calls.ready).toEqual([[client.id, false]]);
@@ -200,5 +200,27 @@ describe('api errors', () => {
     )) as UiError;
     expect(err.message).toContain('HTTP 500');
     expect(err.requestId).toBe('req-9');
+  });
+});
+
+describe('claimSession', () => {
+  it('a Locks API that rejects or never answers does not block start (review finding)', async () => {
+    vi.useFakeTimers();
+    for (const request of [
+      () => Promise.reject(new DOMException('denied', 'SecurityError')),
+      () => new Promise<never>(() => {}),
+    ]) {
+      vi.stubGlobal('navigator', { sendBeacon: () => true, locks: { request } });
+      const id = newId();
+      storage.set('legaltl.sessionId', id);
+      routes['POST /api/session/heartbeat'] = () => json(200, { heartbeatSeconds: 30 });
+      const { cb, calls } = callbacks();
+      const client = new SessionClient(cb);
+      const started = client.start();
+      await vi.advanceTimersByTimeAsync(2000);
+      await started;
+      expect(calls.ready).toEqual([[id, true]]);
+      client.stop();
+    }
   });
 });

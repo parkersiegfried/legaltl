@@ -1,3 +1,5 @@
+import type { AddressInfo } from 'node:net';
+import { connect } from 'node:net';
 import { Writable } from 'node:stream';
 import { apiErrorSchema, healthResponseSchema } from '@legaltl/shared';
 import { describe, expect, it } from 'vitest';
@@ -101,5 +103,34 @@ describe('app', () => {
     });
     expect(res.statusCode).toBe(400);
     expect(apiErrorSchema.parse(res.json()).code).toBe('BAD_REQUEST');
+  });
+});
+
+describe('requests the HTTP parser rejects', () => {
+  it('answer in the API error shape with a request id', async () => {
+    const { app } = setup();
+    await app.listen({ host: '127.0.0.1', port: 0 });
+    try {
+      const { port } = app.server.address() as AddressInfo;
+      const raw = await new Promise<string>((resolve, reject) => {
+        const socket = connect(port, '127.0.0.1', () => {
+          socket.write(`GET /api/wiki/${'a'.repeat(20_000)} HTTP/1.1\r\nHost: x\r\n\r\n`);
+        });
+        let data = '';
+        socket.on('data', (chunk) => (data += chunk.toString()));
+        socket.on('end', () => resolve(data));
+        socket.on('error', reject);
+      });
+      const [head = '', body = ''] = raw.split('\r\n\r\n');
+      expect(head).toMatch(/^HTTP\/1\.1 431 /);
+      const requestId = /x-request-id: (\S+)/i.exec(head)?.[1];
+      expect(apiErrorSchema.parse(JSON.parse(body))).toEqual({
+        requestId,
+        code: 'BAD_REQUEST',
+        message: 'Request Header Fields Too Large',
+      });
+    } finally {
+      await app.close();
+    }
   });
 });

@@ -20,7 +20,6 @@ try {
   const providers = createModelProviders(config);
   const db = openDatabase(resolveDatabasePath(config));
   runMigrations(db);
-  await sweepStaleOcrDirs(logger);
   const ocr = await detectOcr(config.ocr.enabled, { log: logger });
   const app = buildApp({ config, logger, db, providers, ocr, admin });
 
@@ -32,6 +31,8 @@ try {
   }
 
   await app.listen({ host: config.server.host, port: config.server.port });
+  // Only now: a second instance would have failed to listen instead of sweeping live OCR dirs.
+  await sweepStaleOcrDirs(logger);
 } catch (err) {
   logger.fatal({ err }, 'server failed to start');
   process.exitCode = 1;

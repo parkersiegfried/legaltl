@@ -33,24 +33,40 @@ class Rejection extends Error {
 
 // --- PDF ---------------------------------------------------------------------------------------
 
-/** A line that is only a page number: "7", "- 7 -", "Page 7", "Page 7 of 12", "7/12". */
-const PAGE_NUMBER_LINE =
-  /^[-\u2013\u2014\s]*(?:page\s+)?\d{1,4}(?:\s*(?:of|\/)\s*\d{1,4})?[-\u2013\u2014\s]*$/i;
+/** Page furniture that is always a page number: "Page 7", "Page 7 of 12", "- 7 -". */
+const EXPLICIT_PAGE_LINE =
+  /^[-\u2013\u2014\s]*(?:page\s+\d{1,4}(?:\s*(?:of|\/)\s*\d{1,4})?|[-\u2013\u2014]\s*\d{1,4}\s*[-\u2013\u2014])[-\u2013\u2014\s]*$/i;
+/** A line that may be a page number: "7", "7 of 12", "7/12". */
+const BARE_NUMBER_LINE = /^\s*(\d{1,4})(?:\s*(?:of|\/)\s*\d{1,4})?\s*$/i;
+
+const isBlank = (line) => line.trim().length === 0;
+const firstContent = (lines) => lines.findIndex((l) => !isBlank(l));
+const lastContent = (lines) => lines.findLastIndex((l) => !isBlank(l));
 
 /**
- * Drop page-number lines at the top and bottom of a page: they are page furniture, and a varying
- * "Page 2 of 10" line would otherwise read as a heading that cuts a section in two.
+ * Drop page numbers at the top and bottom of PDF pages: they are page furniture, and a varying
+ * "Page 2 of 10" line would otherwise read as a heading that cuts a section in two. Explicit forms
+ * are always dropped. A bare number ("7", "7 of 12") is dropped only when it behaves like a page
+ * number: on at least two pages, at the same edge, counting up with the pages. Any other number
+ * at a page edge (an amount, a year, a clause number) is kept.
  */
-export function stripPageNumberLines(pageText) {
-  const lines = pageText.split('\n');
-  const blank = (line) => line.trim().length === 0;
-  for (let i = 0; i < 2; i++) {
-    while (lines.length > 0 && blank(lines[0])) lines.shift();
-    if (lines.length > 0 && PAGE_NUMBER_LINE.test(lines[0])) lines.shift();
-    while (lines.length > 0 && blank(lines.at(-1))) lines.pop();
-    if (lines.length > 0 && PAGE_NUMBER_LINE.test(lines.at(-1))) lines.pop();
+export function stripPageFurniture(pageTexts) {
+  const pages = pageTexts.map((text) => text.split('\n'));
+  for (const edge of [firstContent, lastContent]) {
+    for (const lines of pages) {
+      const i = edge(lines);
+      if (i !== -1 && EXPLICIT_PAGE_LINE.test(lines[i])) lines.splice(i, 1);
+    }
+    const numbered = [];
+    pages.forEach((lines, page) => {
+      const i = edge(lines);
+      const match = i === -1 ? null : BARE_NUMBER_LINE.exec(lines[i]);
+      if (match) numbered.push({ page, i, offset: Number(match[1]) - page });
+    });
+    const counting = numbered.length >= 2 && numbered.every((n) => n.offset === numbered[0].offset);
+    if (counting) for (const { page, i } of numbered) pages[page].splice(i, 1);
   }
-  return lines.join('\n').trimEnd();
+  return pages.map((lines) => lines.join('\n').trimEnd());
 }
 
 async function extractPdf(bytes, { maxPages }) {
@@ -81,10 +97,10 @@ async function extractPdf(bytes, { maxPages }) {
         text += item.str;
         if (item.hasEOL) text += '\n';
       }
-      pages.push(stripPageNumberLines(text));
+      pages.push(text.trimEnd());
       page.cleanup();
     }
-    return { text: pages.join('\n\n'), pageCount, pageCountMethod: 'pdfjs' };
+    return { text: stripPageFurniture(pages).join('\n\n'), pageCount, pageCountMethod: 'pdfjs' };
   } finally {
     await task.destroy();
   }
@@ -122,15 +138,44 @@ async function readEntryCapped(file, cap) {
 
 const decodeXml = (buffer) => buffer.toString('utf8').replace(/^\uFEFF/, '');
 
+const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+/** Parts mammoth reads besides the main document, found through its relationships. */
+const RELATED_PARTS = ['styles', 'numbering', 'footnotes', 'endnotes', 'comments'];
+
+/** The relationships in a .rels part: type and resolved target path (internal targets only). */
+function relationships(relsXml, baseDir) {
+  const out = [];
+  for (const [, attrs] of relsXml.matchAll(/<(?:\w+:)?Relationship\b([^>]*)>/g)) {
+    const attr = (name) => new RegExp(`\\b${name}="([^"]*)"`).exec(attrs)?.[1];
+    const type = attr('Type');
+    const target = attr('Target');
+    if (!type || !target || attr('TargetMode') === 'External') continue;
+    out.push({ type, path: resolvePartPath(baseDir, target) });
+  }
+  return out;
+}
+
+function resolvePartPath(baseDir, target) {
+  const parts = (target.startsWith('/') ? target.slice(1) : `${baseDir}${target}`).split('/');
+  const out = [];
+  for (const part of parts) {
+    if (part === '..') out.pop();
+    else if (part !== '.' && part !== '') out.push(part);
+  }
+  return out.join('/');
+}
+
 /**
- * Check every XML part (the only parts text extraction parses) inflates to at most `maxXmlBytes`
- * in total, and return the parts by name.
+ * Read every part text extraction parses, inflating each with a cap so the total stays within
+ * `maxXmlBytes`: all .xml/.rels parts, plus the main document and its styles, numbering, notes
+ * and comments wherever the package relationships point (mammoth follows those, whatever the
+ * part is named). Returns the parts by name and the main document's path.
  */
-async function readXmlParts(zip, maxXmlBytes) {
+async function readParsedParts(zip, maxXmlBytes) {
   const parts = new Map();
   let total = 0;
-  for (const file of Object.values(zip.files)) {
-    if (file.dir || !/\.(?:xml|rels)$/i.test(file.name)) continue;
+  const read = async (file) => {
+    if (parts.has(file.name)) return;
     const declared = file._data?.uncompressedSize;
     if (typeof declared === 'number' && total + declared > maxXmlBytes) {
       throw new Rejection('too_large');
@@ -138,8 +183,29 @@ async function readXmlParts(zip, maxXmlBytes) {
     const bytes = await readEntryCapped(file, maxXmlBytes - total);
     total += bytes.length;
     parts.set(file.name, bytes);
+  };
+  for (const file of Object.values(zip.files)) {
+    if (!file.dir && /\.(?:xml|rels)$/i.test(file.name)) await read(file);
   }
-  return parts;
+  const text = (name) => (parts.has(name) ? decodeXml(parts.get(name)) : null);
+  const packageRels = text('_rels/.rels');
+  const mainPath =
+    (packageRels &&
+      relationships(packageRels, '').find((r) => r.type === `${REL}officeDocument`)?.path) ||
+    'word/document.xml';
+  const slash = mainPath.lastIndexOf('/');
+  const dir = slash === -1 ? '' : mainPath.slice(0, slash + 1);
+  const mainRels = text(`${dir}_rels/${mainPath.slice(slash + 1)}.rels`);
+  const related = mainRels
+    ? relationships(mainRels, dir)
+        .filter((r) => RELATED_PARTS.some((name) => r.type === `${REL}${name}`))
+        .map((r) => r.path)
+    : [];
+  for (const path of [mainPath, ...related]) {
+    const file = zip.file(path);
+    if (file) await read(file);
+  }
+  return { parts, mainPath };
 }
 
 /** `<Pages>` from docProps/app.xml, or null when absent, zero, or not a plain integer. */
@@ -396,9 +462,8 @@ async function extractDocx(bytes, { maxPages, wordsPerPage, maxXmlBytes }) {
   } catch {
     throw new Rejection('not_docx');
   }
-  if (!zip.file('word/document.xml')) throw new Rejection('not_docx');
-
-  const parts = await readXmlParts(zip, maxXmlBytes);
+  const { parts, mainPath } = await readParsedParts(zip, maxXmlBytes);
+  if (!parts.has(mainPath)) throw new Rejection('not_docx');
   const text = (name) => (parts.has(name) ? decodeXml(parts.get(name)) : null);
 
   // Reject on the declared page count before parsing the body.
@@ -408,10 +473,10 @@ async function extractDocx(bytes, { maxPages, wordsPerPage, maxXmlBytes }) {
   let input = bytes;
   const numberingXml = text('word/numbering.xml');
   if (numberingXml) {
-    const documentXml = text('word/document.xml');
+    const documentXml = text(mainPath);
     const labeled = labelNumberedParagraphs(documentXml, numberingXml, text('word/styles.xml'));
     if (labeled !== documentXml) {
-      zip.file('word/document.xml', labeled);
+      zip.file(mainPath, labeled);
       input = await zip.generateAsync({ type: 'nodebuffer', compression: 'STORE' });
     }
   }

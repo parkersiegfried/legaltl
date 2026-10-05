@@ -125,7 +125,7 @@ describe('parseConfig', () => {
       maxPages: 400,
       docxWordsPerPageFallback: 500,
       extractTimeoutSeconds: 60,
-      extractMemoryMB: 1024,
+      extractMemoryMB: 2048,
     });
     expect(config.session).toEqual({
       heartbeatSeconds: 30,

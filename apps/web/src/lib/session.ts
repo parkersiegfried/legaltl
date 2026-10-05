@@ -27,22 +27,41 @@ function storeId(id: string): void {
  */
 const claims = new Map<string, Promise<boolean>>();
 
-export function claimSession(id: string, { retries = 3, retryMs = 150 } = {}): Promise<boolean> {
+/**
+ * Lock ownership is advisory: if the Locks API fails or never answers, the tab keeps its stored
+ * session (as without the API) rather than hanging.
+ */
+const LOCK_ANSWER_MS = 1000;
+
+export function claimSession(id: string, { retries = 8, retryMs = 250 } = {}): Promise<boolean> {
   const existing = claims.get(id);
   if (existing) return existing;
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
   if (!locks) return Promise.resolve(true);
+  const tryOnce = () =>
+    new Promise<boolean>((resolve) => {
+      const unanswered = setTimeout(() => resolve(true), LOCK_ANSWER_MS);
+      const answer = (owned: boolean) => {
+        clearTimeout(unanswered);
+        resolve(owned);
+      };
+      try {
+        locks
+          .request(`${LOCK_PREFIX}${id}`, { ifAvailable: true }, (lock) => {
+            answer(lock !== null);
+            // Hold the lock for the life of the page.
+            return lock ? new Promise<never>(() => {}) : undefined;
+          })
+          .catch(() => answer(true));
+      } catch {
+        answer(true);
+      }
+    });
   const claim = (async () => {
-    // On reload the old page releases its lock as it unloads; retry briefly in case that is late.
+    // On reload the old page releases its lock as it unloads; wait up to ~2 s in case that is
+    // late, so a reload never mistakes itself for a duplicated tab.
     for (let attempt = 0; attempt <= retries; attempt++) {
-      const acquired = await new Promise<boolean>((resolve) => {
-        void locks.request(`${LOCK_PREFIX}${id}`, { ifAvailable: true }, (lock) => {
-          resolve(lock !== null);
-          // Hold the lock for the life of the page.
-          return lock ? new Promise<never>(() => {}) : undefined;
-        });
-      });
-      if (acquired) return true;
+      if (await tryOnce()) return true;
       if (attempt < retries) await new Promise((r) => setTimeout(r, retryMs));
     }
     return false;

@@ -26,7 +26,9 @@ async function toViewerDocument(
   try {
     return { id, kind: 'docx', html: await renderDocx(file), name };
   } catch {
-    throw new UiError('This Word document was accepted but could not be displayed.');
+    throw new UiError(
+      'This Word document was accepted but cannot be displayed here. Questions in the chat still use it.',
+    );
   }
 }
 

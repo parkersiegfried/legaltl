@@ -96,10 +96,11 @@ export const appConfigSchema = z
         maxFileSizeMB: z.number().positive().default(100),
         maxPages: positiveInt.default(400),
         docxWordsPerPageFallback: positiveInt.default(500),
-        // Text extraction runs in a worker thread that is stopped when it takes longer than this or
-        // needs more heap than extractMemoryMB; the upload is then rejected as too large/complex.
+        // Text extraction runs in a worker thread, one upload at a time. It is stopped when it takes
+        // longer than extractTimeoutSeconds or the server grows by more than extractMemoryMB while
+        // it runs; the upload is then rejected as too large or complex (UPLOAD_TOO_LARGE).
         extractTimeoutSeconds: z.number().positive().max(MAX_TIMER_SECONDS).default(60),
-        extractMemoryMB: positiveInt.min(64).default(1024),
+        extractMemoryMB: positiveInt.min(64).default(2048),
       })
       .prefault({}),
     ocr: z

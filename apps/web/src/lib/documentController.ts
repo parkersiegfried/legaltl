@@ -68,6 +68,11 @@ export class DocumentController {
    * so it is fetched and shown; a new session starts empty.
    */
   async attach(sessionId: string, { resumed }: { resumed: boolean }): Promise<void> {
+    // Attaching the current session again keeps any upload or OCR in progress; just re-read.
+    if (sessionId === this.sessionId) {
+      if (resumed && !this.uploading) await this.sync();
+      return;
+    }
     const seq = this.reset(sessionId);
     if (resumed) await this.sync(seq);
   }

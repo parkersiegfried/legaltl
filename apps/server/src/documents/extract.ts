@@ -74,15 +74,54 @@ export interface ExtractOptions {
   signal?: AbortSignal;
 }
 
+/** Extractions run one at a time, so memory use stays bounded and attributable to one file. */
+let extractionQueue: Promise<unknown> = Promise.resolve();
+
 /**
- * Read a document's text and page count in a worker thread (§8.1, §8.2). The worker is stopped
- * after `extractTimeoutSeconds` or when its heap exceeds `extractMemoryMB`, so a pathological file
- * is rejected (UPLOAD_TOO_LARGE) instead of blocking the event loop or crashing the server. XML in
- * a .docx is capped at extractMemoryMB / 32 after decompression. Throws UPLOAD_BAD_TYPE for files
- * the parsers cannot read and UPLOAD_TOO_MANY_PAGES above `maxPages` (checked before extraction
- * where the count is known up front).
+ * Run `task` after every earlier extraction has finished. If `signal` aborts while waiting, the
+ * returned promise rejects at once, and the slot is passed on when the earlier work finishes.
+ */
+function exclusively<T>(task: () => Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  const previous = extractionQueue;
+  let release!: () => void;
+  const done = new Promise<void>((r) => (release = r));
+  extractionQueue = previous.then(() => done);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(abortReason(signal));
+    signal?.addEventListener('abort', onAbort, { once: true });
+    void previous.then(() => {
+      signal?.removeEventListener('abort', onAbort);
+      if (signal?.aborted) {
+        release();
+        return;
+      }
+      task().then(resolve, reject).finally(release);
+    });
+  });
+}
+
+const MB = 1024 * 1024;
+const MEMORY_CHECK_MS = 100;
+
+/**
+ * Read a document's text and page count in a worker thread (§8.1, §8.2). One extraction runs at
+ * a time (others wait their turn). The worker is stopped after `extractTimeoutSeconds`, or when
+ * the process grows by more than `extractMemoryMB` while it runs (this also counts pdf.js's
+ * decompressed streams, which live outside the V8 heap), so a pathological file is rejected
+ * (UPLOAD_TOO_LARGE) instead of blocking the event loop or exhausting memory. XML in a .docx is
+ * capped at extractMemoryMB / 32 after decompression. Throws UPLOAD_BAD_TYPE for files the
+ * parsers cannot read and UPLOAD_TOO_MANY_PAGES above `maxPages` (checked before extraction where
+ * the count is known up front).
  */
 export function extractDocument(
+  kind: DocumentKind,
+  bytes: Uint8Array,
+  { limits, signal }: ExtractOptions,
+): Promise<Extracted> {
+  return exclusively(() => extractInWorker(kind, bytes, { limits, signal }), signal);
+}
+
+function extractInWorker(
   kind: DocumentKind,
   bytes: Uint8Array,
   { limits, signal }: ExtractOptions,
@@ -92,6 +131,7 @@ export function extractDocument(
       reject(abortReason(signal));
       return;
     }
+    const baselineRss = process.memoryUsage.rss();
     const worker = new Worker(WORKER_URL, {
       workerData: {
         kind,
@@ -113,6 +153,7 @@ export function extractDocument(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      clearInterval(memoryCheck);
       signal?.removeEventListener('abort', onAbort);
       void worker.terminate();
       outcome();
@@ -122,6 +163,11 @@ export function extractDocument(
       () => finish(() => reject(tooComplexError())),
       limits.extractTimeoutSeconds * 1000,
     );
+    const memoryCheck = setInterval(() => {
+      if (process.memoryUsage.rss() - baselineRss > limits.extractMemoryMB * MB) {
+        finish(() => reject(tooComplexError()));
+      }
+    }, MEMORY_CHECK_MS);
     signal?.addEventListener('abort', onAbort, { once: true });
 
     worker.once('message', (message: unknown) => {

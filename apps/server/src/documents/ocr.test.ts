@@ -16,7 +16,8 @@ import {
 
 let tmpRoot: string;
 beforeEach(async () => {
-  tmpRoot = await mkdtemp(join(tmpdir(), 'legaltl-ocr-test-'));
+  // Not the OCR_DIR_PREFIX: a server starting meanwhile must not sweep these.
+  tmpRoot = await mkdtemp(join(tmpdir(), 'ocr-test-root-'));
 });
 afterEach(async () => {
   await rm(tmpRoot, { recursive: true, force: true });
@@ -169,7 +170,7 @@ describe('OCR process handling', () => {
     await expect(defaultExec(join(tmpRoot, 'missing'), [], {})).rejects.toThrow(/ENOENT/);
   });
 
-  it('detectOcr needs tesseract and gs as well as ocrmypdf', async () => {
+  it('detectOcr needs tesseract as well as ocrmypdf', async () => {
     const noTesseract: ExecFn = async (file) => {
       if (file === 'tesseract') throw new Error('ENOENT');
     };
@@ -179,11 +180,46 @@ describe('OCR process handling', () => {
     await expect(detectOcr(true, { log: logger, exec: noTesseract })).rejects.toThrow(/tesseract/);
   });
 
+  it('detectOcr does not require Ghostscript (current ocrmypdf works without it)', async () => {
+    const noGhostscript: ExecFn = async (file) => {
+      if (file === 'gs') throw new Error('ENOENT');
+    };
+    expect(
+      await detectOcr('auto', { log: captureLogs().logger, exec: noGhostscript }),
+    ).not.toBeNull();
+  });
+
+  it('a probe that hangs counts as missing instead of blocking startup', async () => {
+    vi.useFakeTimers();
+    try {
+      const hangs: ExecFn = (file, _args, { signal }) =>
+        file === 'tesseract'
+          ? new Promise((_resolve, reject) =>
+              signal?.addEventListener('abort', () => reject(new Error('timed out'))),
+            )
+          : Promise.resolve();
+      const { logger, lines } = captureLogs();
+      const detected = detectOcr('auto', { log: logger, exec: hangs });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await detected).toBeNull();
+      expect(lines).toContainEqual(expect.objectContaining({ missing: ['tesseract'] }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sweepStaleOcrDirs removes leftover run directories only', async () => {
     await mkdir(join(tmpRoot, 'legaltl-ocr-abc123'));
     await writeFile(join(tmpRoot, 'legaltl-ocr-abc123', 'input.pdf'), 'x');
+    await writeFile(join(tmpRoot, 'legaltl-ocr-not-a-dir'), 'x');
     await mkdir(join(tmpRoot, 'unrelated'));
     await sweepStaleOcrDirs(captureLogs().logger, tmpRoot);
-    expect(await readdir(tmpRoot)).toEqual(['unrelated']);
+    expect((await readdir(tmpRoot)).sort()).toEqual(['legaltl-ocr-not-a-dir', 'unrelated']);
+  });
+
+  it('sweepStaleOcrDirs never throws (startup must not depend on the temp directory)', async () => {
+    const { logger, lines } = captureLogs();
+    await expect(sweepStaleOcrDirs(logger, join(tmpRoot, 'missing'))).resolves.toBeUndefined();
+    expect(lines).toContainEqual(expect.objectContaining({ code: 'ENOENT' }));
   });
 });

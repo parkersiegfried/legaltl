@@ -1,5 +1,7 @@
 import type { ErrorCode } from '@legaltl/shared';
 import { AlignmentType, Document as DocxDocument, LevelFormat, Packer, Paragraph } from 'docx';
+import { once } from 'node:events';
+import { createDeflate } from 'node:zlib';
 import JSZip from 'jszip';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
@@ -9,6 +11,49 @@ import { makePdf, testConfig } from '../testSupport';
 import { extractDocument } from './extract';
 
 const limits = testConfig().uploads;
+const MB = 1024 * 1024;
+
+/** A one-page PDF whose content stream is `size` bytes of spaces, deflated to a small file. */
+async function pdfWithInflatingStream(size: number): Promise<Buffer> {
+  const deflater = createDeflate({ level: 9 });
+  const chunks: Buffer[] = [];
+  deflater.on('data', (chunk: Buffer) => chunks.push(chunk));
+  const spaces = Buffer.alloc(MB, 0x20);
+  for (let written = 0; written < size; written += MB) {
+    if (!deflater.write(spaces)) await once(deflater, 'drain');
+  }
+  deflater.end();
+  await once(deflater, 'end');
+  const stream = Buffer.concat(chunks);
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>',
+  ];
+  const parts: Buffer[] = [Buffer.from('%PDF-1.4\n')];
+  const offsets: number[] = [];
+  let length = parts[0]!.length;
+  const push = (buffer: Buffer) => {
+    parts.push(buffer);
+    length += buffer.length;
+  };
+  objects.forEach((body, i) => {
+    offsets.push(length);
+    push(Buffer.from(`${i + 1} 0 obj ${body} endobj\n`));
+  });
+  offsets.push(length);
+  push(Buffer.from(`4 0 obj << /Length ${stream.length} /Filter /FlateDecode >> stream\n`));
+  push(stream);
+  push(Buffer.from('\nendstream endobj\n'));
+  const xref = length;
+  push(
+    Buffer.from(
+      `xref\n0 5\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}` +
+        `trailer << /Size 5 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`,
+    ),
+  );
+  return Buffer.concat(parts);
+}
 
 async function expectCode(promise: Promise<unknown>, code: ErrorCode) {
   const err: unknown = await promise.then(
@@ -197,14 +242,27 @@ describe('extractDocument: PDF page numbers', () => {
     expect(passages.join(' ')).not.toContain('Notices');
   });
 
-  it('keeps numbers that are part of the text', async () => {
-    const pdf = await makePdf({ lines: ['12', 'Rent is due on day 12 of each month.', '400'] });
-    const { text } = await extractDocument('pdf', pdf, { limits });
-    expect(text).toBe('Rent is due on day 12 of each month.');
-    const body = await makePdf({
-      lines: ['Intro line.', '12', 'Rent is due monthly.', 'Closing.'],
-    });
-    expect((await extractDocument('pdf', body, { limits })).text).toContain('\n12\n');
+  it('keeps numbers at page edges that are not page numbers (amounts, years, clause numbers)', async () => {
+    const pdf = await makePdf({ lines: ['12', 'Rent is due on day 12 of each month.', '2500'] });
+    expect((await extractDocument('pdf', pdf, { limits })).text).toBe(
+      '12\nRent is due on day 12 of each month.\n2500',
+    );
+    const amounts = await makePdf({ pages: 2, lines: ['Purchase price:', '2500'] });
+    expect((await extractDocument('pdf', amounts, { limits })).text).toBe(
+      'Purchase price:\n2500\n\nPurchase price:\n2500',
+    );
+  });
+
+  it('drops bare page numbers that count up with the pages', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    for (let n = 1; n <= 3; n++) {
+      const page = doc.addPage([612, 792]);
+      page.drawText(`Clause text on page ${n}.`, { x: 72, y: 700, size: 11, font });
+      page.drawText(String(n), { x: 300, y: 30, size: 9, font });
+    }
+    const { text } = await extractDocument('pdf', await doc.save(), { limits });
+    expect(text).toBe('Clause text on page 1.\n\nClause text on page 2.\n\nClause text on page 3.');
   });
 });
 
@@ -279,6 +337,50 @@ describe('extractDocument: damaged and hostile files', () => {
     });
     controller.abort(stop);
     await expect(pending).rejects.toBe(stop);
+  });
+
+  it('UPLOAD_TOO_LARGE for a PDF content stream that decompresses past extractMemoryMB', async () => {
+    // pdf.js keeps decoded streams outside the V8 heap, so this is caught by watching the process.
+    const pdf = await pdfWithInflatingStream(1024 * MB);
+    expect(pdf.length).toBeLessThan(3 * MB);
+    await expectCode(
+      extractDocument('pdf', pdf, { limits: { ...limits, extractMemoryMB: 256 } }),
+      'UPLOAD_TOO_LARGE',
+    );
+  }, 60_000);
+
+  it('caps parts the package relationships point at, whatever their name', async () => {
+    const zip = await JSZip.loadAsync(await rawDocx({ body: para('Tiny decoy body.') }));
+    zip.file(
+      'word/main.bin',
+      `<w:document xmlns:w="${W_NS}"><w:body>${bigXml()}</w:body></w:document>`,
+    );
+    zip.file(
+      '_rels/.rels',
+      '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/main.bin"/></Relationships>',
+    );
+    const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+    await expectCode(extractDocument('docx', bytes, { limits: smallMemory }), 'UPLOAD_TOO_LARGE');
+  });
+
+  it('runs one extraction at a time; a cancelled waiting one rejects at once without blocking', async () => {
+    const order: string[] = [];
+    const first = extractDocument('pdf', await makePdf({ pages: 30 }), { limits }).then(() =>
+      order.push('first'),
+    );
+    const controller = new AbortController();
+    const cancelled = extractDocument('pdf', await makePdf(), {
+      limits,
+      signal: controller.signal,
+    });
+    const third = extractDocument('pdf', await makePdf(), { limits }).then(() =>
+      order.push('third'),
+    );
+    controller.abort(new Error('replaced'));
+    await expect(cancelled).rejects.toThrow('replaced');
+    await Promise.all([first, third]);
+    expect(order).toEqual(['first', 'third']);
   });
 
   it('does not block the event loop while it works', async () => {

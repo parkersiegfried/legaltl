@@ -7,6 +7,7 @@ import {
   WIKI_DISCLAIMER,
   type QueryResponse,
 } from '@legaltl/shared';
+import { APIConnectionError, APIError } from '@anthropic-ai/sdk';
 import type { InjectOptions } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app';
@@ -325,6 +326,37 @@ describe('POST /api/query: provider errors never leak content', () => {
     expect(raw()).not.toContain(DOC_MARKER);
     expect(raw()).toContain('"cause":{"name":"SyntaxError"}');
   });
+
+  it.each([
+    [
+      'a stream error event (no HTTP status)',
+      new APIError(
+        undefined,
+        { type: 'error', error: { type: 'overloaded_error', message: `Overloaded ${DOC_MARKER}` } },
+        undefined,
+        new Headers(),
+      ),
+      'Model provider "anthropic" request failed: APIError (overloaded_error)',
+      '"cause":{"name":"APIError","type":"overloaded_error"}',
+    ],
+    [
+      'a connection failure',
+      new APIConnectionError({ message: 'Connection error.' }),
+      'Model provider "anthropic" request failed: APIConnectionError',
+      '"cause":{"name":"APIConnectionError"}',
+    ],
+  ])(
+    '%s is named by its SDK error class and API error type',
+    async (_name, sdkError, message, logged) => {
+      const { query, raw } = setup({
+        classifier: [{ error: toModelProviderError('anthropic', sdkError) }],
+      });
+      const body = apiErrorSchema.parse((await query(chat('What is this?'))).json());
+      expect(body.message).toBe(message);
+      expect(raw()).toContain(logged);
+      expect(raw()).not.toContain(DOC_MARKER);
+    },
+  );
 
   it('HTTP errors keep the status and the API description', async () => {
     const apiError = Object.assign(new Error('401 invalid x-api-key'), { status: 401 });

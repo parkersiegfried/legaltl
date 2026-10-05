@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import { STATUS_CODES } from 'node:http';
 import type { AppConfig } from '@legaltl/shared';
 import { fastify, LogController, type FastifyReply } from 'fastify';
 import type { Db } from './db/client';
 import { AppError, NotFoundError, toHttpError } from './errors';
 import type { Logger } from './logger';
 import type { ModelRole } from './models/factory';
-import type { ModelProvider } from './models/provider';
+import { apiErrorType, errorClassName, type ModelProvider } from './models/provider';
 import type { OcrEngine } from './documents/ocr';
 import type { SessionDocuments } from './pipeline/query';
 import { healthRoutes } from './routes/health';
@@ -22,13 +23,19 @@ declare module 'fastify' {
   }
 }
 
-/** The type and HTTP status of an error's cause, without its message. */
-function describeCause(cause: unknown): { name: string; status?: number } | undefined {
+/** The class, API error type, and HTTP status of an error's cause, without its message. */
+function describeCause(
+  cause: unknown,
+): { name: string; status?: number; type?: string } | undefined {
   if (cause === undefined) return undefined;
-  const name = cause instanceof Error ? cause.name : typeof cause;
   const status =
     typeof cause === 'object' && cause !== null && 'status' in cause ? cause.status : undefined;
-  return typeof status === 'number' ? { name, status } : { name };
+  const type = apiErrorType(cause);
+  return {
+    name: errorClassName(cause),
+    ...(typeof status === 'number' && { status }),
+    ...(type && { type }),
+  };
 }
 
 export interface BuildAppOptions {
@@ -60,7 +67,30 @@ export function buildApp({
   const app = fastify({
     loggerInstance: logger,
     // Wiki slugs may be up to 200 characters (pageSlugSchema); the default limit is 100.
-    maxParamLength: 256,
+    routerOptions: { maxParamLength: 256 },
+    // Requests Node's HTTP parser rejects (oversized headers, invalid characters) never reach
+    // Fastify's error handler; answer them in the API error shape too.
+    clientErrorHandler: (err, socket) => {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'ECONNRESET' || !socket.writable) {
+        socket.destroy();
+        return;
+      }
+      const statusCode =
+        code === 'HPE_HEADER_OVERFLOW' ? 431 : code === 'ERR_HTTP_REQUEST_TIMEOUT' ? 408 : 400;
+      const requestId = randomUUID();
+      const reason = STATUS_CODES[statusCode] ?? 'Bad Request';
+      const body = JSON.stringify({ requestId, code: 'BAD_REQUEST', message: reason });
+      logger.warn(
+        { requestId, code: 'BAD_REQUEST', statusCode, parserError: code },
+        'client error',
+      );
+      socket.end(
+        `HTTP/1.1 ${statusCode} ${reason}\r\ncontent-type: application/json; charset=utf-8\r\n` +
+          `content-length: ${Buffer.byteLength(body)}\r\nx-request-id: ${requestId}\r\n` +
+          `connection: close\r\n\r\n${body}`,
+      );
+    },
     genReqId: () => randomUUID(),
     // Errors raised before routing (e.g. malformed URL encoding) get the API error shape too.
     frameworkErrors: (err, request, reply) => {

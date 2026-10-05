@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AppConfig } from '@legaltl/shared';
@@ -109,25 +109,53 @@ export function createOcrEngine({ exec = defaultExec, tmpRoot }: OcrEngineOption
 }
 
 /**
- * Delete per-run OCR directories left by a previous server process that stopped mid-OCR. Only one
- * server runs per machine (it binds a fixed localhost port), so none of them are in use.
+ * Delete per-run OCR directories left by a previous server process that stopped mid-OCR. Call it
+ * after the server is listening: the fixed localhost port proves no other instance is running.
+ * Best effort: only directories owned by this user are removed, and a failure is logged, never
+ * thrown (startup must not depend on the shared temp directory).
  */
 export async function sweepStaleOcrDirs(
   log: PipelineLogger,
   tmpRoot: string = tmpdir(),
 ): Promise<void> {
-  const stale = (await readdir(tmpRoot)).filter((name) => name.startsWith(OCR_DIR_PREFIX));
-  await Promise.all(stale.map((name) => rm(join(tmpRoot, name), { recursive: true, force: true })));
-  if (stale.length > 0) log.info({ count: stale.length }, 'removed stale OCR temp directories');
+  let names: string[];
+  try {
+    names = (await readdir(tmpRoot)).filter((name) => name.startsWith(OCR_DIR_PREFIX));
+  } catch (err) {
+    log.warn({ code: (err as NodeJS.ErrnoException).code }, 'could not list the temp directory');
+    return;
+  }
+  const uid = process.getuid?.();
+  let removed = 0;
+  let failed = 0;
+  for (const name of names) {
+    const path = join(tmpRoot, name);
+    try {
+      const info = await lstat(path);
+      if (!info.isDirectory() || (uid !== undefined && info.uid !== uid)) continue;
+      await rm(path, { recursive: true, force: true });
+      removed += 1;
+    } catch {
+      failed += 1;
+    }
+  }
+  if (removed > 0) log.info({ count: removed }, 'removed stale OCR temp directories');
+  if (failed > 0) log.warn({ count: failed }, 'could not remove some stale OCR temp directories');
 }
 
-/** Programs OCR needs: ocrmypdf and the OCR engine and PDF renderer it runs. */
-export const OCR_PROGRAMS = [OCR_BINARY, 'tesseract', 'gs'] as const;
+/**
+ * Programs OCR needs: ocrmypdf and the OCR engine it runs. (Ghostscript is optional for current
+ * ocrmypdf versions, so a missing `gs` is not checked here; a real failure surfaces as OCR_FAILED.)
+ */
+export const OCR_PROGRAMS = [OCR_BINARY, 'tesseract'] as const;
+
+/** How long each `--version` probe may take before the program counts as unavailable. */
+const PROBE_TIMEOUT_MS = 10_000;
 
 /**
- * Decide at startup whether OCR is available (§8.3): ocrmypdf, tesseract and Ghostscript must all
- * run. `auto` uses OCR when they do; `true` requires them (CONFIG_INVALID otherwise); `false`
- * disables OCR. Logs the outcome.
+ * Decide at startup whether OCR is available (§8.3): ocrmypdf and tesseract must run. `auto` uses
+ * OCR when they do; `true` requires them (CONFIG_INVALID otherwise); `false` disables OCR. Logs
+ * the outcome.
  */
 export async function detectOcr(
   mode: AppConfig['ocr']['enabled'],
@@ -139,10 +167,14 @@ export async function detectOcr(
   }
   const missing: string[] = [];
   for (const program of OCR_PROGRAMS) {
+    const probe = new AbortController();
+    const timer = setTimeout(() => probe.abort(new Error('timed out')), PROBE_TIMEOUT_MS);
     try {
-      await exec(program, ['--version'], {});
+      await exec(program, ['--version'], { signal: probe.signal });
     } catch {
       missing.push(program);
+    } finally {
+      clearTimeout(timer);
     }
   }
   if (missing.length > 0) {
