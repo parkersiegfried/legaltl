@@ -146,7 +146,7 @@ export function App() {
       />
       <DocumentViewer
         state={viewer}
-        explainDisabled={pending}
+        explainBusy={pending}
         onFiles={openFiles}
         onExplain={(excerpt) => void ask('highlight', excerpt)}
       />

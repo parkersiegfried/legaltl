@@ -3,9 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- Images only from this site (and inline data/blob): rendered model output must not be able
-         to make the browser contact other servers. -->
-    <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:" />
+    <!-- Images, fonts and style sheets only from this site (and inline): rendered model output and
+         opened documents must not be able to make the browser contact other servers. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'"
+    />
     <title>Legalese Translator</title>
   </head>
   <body>

@@ -52,7 +52,7 @@
   margin-top: 1rem;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 800px) {
   .sidebar:not(.collapsed) {
     position: fixed;
     top: 0;
@@ -60,7 +60,7 @@
     bottom: 0;
     z-index: 20;
     /* Over the document only: the chat stays usable. */
-    width: min(26rem, calc(100vw - var(--chat-width, 0px)));
+    width: min(17.5rem, calc(100vw - var(--chat-width, 0px)));
     box-shadow: -4px 0 16px rgb(0 0 0 / 15%);
   }
 }

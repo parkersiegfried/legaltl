@@ -1,4 +1,4 @@
-import { memo, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Document, Page } from 'react-pdf';
 import 'react-pdf/dist/Page/TextLayer.css';
 import '../lib/pdfWorker';
@@ -11,7 +11,7 @@ import { SelectionPopover } from './SelectionPopover';
 /** `id` changes with every opened document, so the viewer remounts even for the same file name. */
 export type ViewerDocument = { id: number; name: string } & (
   | { kind: 'pdf'; file: Blob; pageCount: number }
-  /** HTML from mammoth, already sanitized with DOMPurify. */
+  /** HTML from docx-preview (lib/renderDocx.ts), already sanitized with DOMPurify. */
   | { kind: 'docx'; html: string }
 );
 
@@ -22,7 +22,8 @@ export type ViewerState =
 
 export interface DocumentViewerProps {
   state: ViewerState;
-  explainDisabled: boolean;
+  /** A request is running: highlights wait for it before they are sent. */
+  explainBusy: boolean;
   onFiles: (files: File[]) => void;
   onExplain: (excerpt: string) => void;
 }
@@ -75,6 +76,12 @@ const LazyPage = memo(function LazyPage({
   const [near, setNear] = useState(false);
   const [ratio, setRatio] = useState(PAGE_RATIO);
   const mounted = near || pinned;
+  // Stable: react-pdf renders the text layer again whenever this callback changes, which would
+  // drop a selection being made in it (this page re-renders when the selection pins it).
+  const onTextLayerDone = useCallback(
+    () => onTextReady(pageNumber, true),
+    [pageNumber, onTextReady],
+  );
   // Not ready until its text layer renders again: after mounting, and after a width change.
   useEffect(() => {
     onTextReady(pageNumber, false);
@@ -111,9 +118,9 @@ const LazyPage = memo(function LazyPage({
             renderTextLayer
             renderAnnotationLayer={false}
             onLoadSuccess={(page) => setRatio(page.originalHeight / page.originalWidth)}
-            onLoadError={() => onTextReady(pageNumber, true)}
-            onRenderTextLayerSuccess={() => onTextReady(pageNumber, true)}
-            onRenderTextLayerError={() => onTextReady(pageNumber, true)}
+            onLoadError={onTextLayerDone}
+            onRenderTextLayerSuccess={onTextLayerDone}
+            onRenderTextLayerError={onTextLayerDone}
           />
         </Suspense>
       )}
@@ -206,13 +213,32 @@ function PdfView({
   );
 }
 
+/**
+ * A .docx rendered by docx-preview (sanitized HTML), zoomed so its pages are as wide as PDF pages
+ * are shown. Landscape pages fit too: the widest page sets the zoom.
+ */
+function DocxView({ html, width }: { html: string; width: number }) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const article = ref.current;
+    if (!article || width <= 0) return;
+    article.style.zoom = '';
+    const pages = article.querySelectorAll('section.docx');
+    const natural = Math.max(0, ...Array.from(pages, (p) => p.getBoundingClientRect().width));
+    if (natural > 0) article.style.zoom = String(width / natural);
+  }, [html, width]);
+  return (
+    <article
+      ref={ref}
+      className={styles.docx}
+      // Sanitized with DOMPurify when the document was opened.
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}
+
 /** Centre pane: the PDF (pdf.js with a text layer) or DOCX (HTML) viewer, and the drop target. */
-export function DocumentViewer({
-  state,
-  explainDisabled,
-  onFiles,
-  onExplain,
-}: DocumentViewerProps) {
+export function DocumentViewer({ state, explainBusy, onFiles, onExplain }: DocumentViewerProps) {
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
   const [selectionPending, setSelectionPending] = useState(false);
   const measured = useWidth(scrollElement);
@@ -249,13 +275,7 @@ export function DocumentViewer({
       </ErrorBoundary>
     );
   } else {
-    content = (
-      <article
-        className={styles.docx}
-        // Sanitized with DOMPurify when the document was opened.
-        dangerouslySetInnerHTML={{ __html: state.document.html }}
-      />
-    );
+    content = <DocxView html={state.document.html} width={width} />;
   }
 
   return (
@@ -272,7 +292,7 @@ export function DocumentViewer({
       {state.status === 'ready' && (
         <SelectionPopover
           container={scrollElement}
-          disabled={explainDisabled}
+          busy={explainBusy}
           preparing={selectionPending}
           onExplain={onExplain}
         />

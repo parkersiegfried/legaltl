@@ -9,8 +9,8 @@
   },
   "dependencies": {
     "@legaltl/shared": "workspace:*",
+    "docx-preview": "0.4.1",
     "dompurify": "^3.4.16",
-    "mammoth": "^1.13.0",
     "pdfjs-dist": "6.3.289",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

@@ -15,7 +15,7 @@ If anything in Part 2 conflicts with Part 1, Part 1 wins. Stop and ask rather th
 
 A localhost prototype of a SaaS "legalese translator" for US, English-language contracts. A user opens one contract (.docx or text-layer PDF) in an in-app viewer. They can then get explanations in two ways:
 
-- **Highlight:** select text, then click a check-mark button.
+- **Highlight:** select text; it is sent automatically one second after the selection is finished.
 - **Chat:** type a question.
 
 A **classifier model** handles every query. It labels the query with an intent and with tags from an admin-managed vocabulary. It never answers the question itself. Deterministic code then routes the query in one of four ways:
@@ -31,7 +31,7 @@ Student attorneys author the wiki pages in Markdown through an admin interface. 
 
 **In scope (prototype):**
 
-- **Document viewer:** .docx and text-layer PDF, with highlight → check-mark → classify.
+- **Document viewer:** .docx and text-layer PDF, with highlight → one-second wait → classify.
 - **Chat panel:** typed input, plus drag-and-drop upload.
 - **Right sidebar:** shows a wiki page, scrolled to the matched section, or a generated explanation.
 - **Classifier + router + generator pipeline,** with both models swappable by config.
@@ -73,9 +73,9 @@ Student attorneys author the wiki pages in Markdown through an admin interface. 
 
 ### 3.2 Highlight query
 
-- The user selects text in the viewer.
-- A small popover appears next to the selection with a check-mark button.
-- Clicking the check mark sends `{source: "highlight", excerpt}` to the server.
+- The user selects text in the viewer. There is no button to click.
+- One second after the selection is finished (the pointer is released, or the selection last changed), the client sends `{source: "highlight", excerpt}` to the server and clears the selection. Time with the pointer held down does not count; clearing or changing the selection before the second is up cancels or restarts the wait.
+- If the selection must wait (another request is running, or pages it spans are still rendering their text), a small "…" marker shows next to it, and it is sent as soon as it can be.
 - The result opens in the right sidebar. Redirect messages are the exception: they go to the chat (§5.4).
 
 ### 3.3 Chat query
@@ -338,7 +338,7 @@ server:     { host: 127.0.0.1, port: 8787 }
 
 ### 8.2 Text extraction
 
-- **DOCX:** `mammoth` raw text on the server. The client renders with `mammoth` (browser build) to HTML, sanitized with DOMPurify.
+- **DOCX:** `mammoth` raw text on the server. The client renders with `docx-preview` (pages, list numbering, tables, headers and footers) to HTML, sanitized with DOMPurify. Page breaks follow Word's last saved layout, moved to paragraph boundaries; header and footer page numbers are computed for the rendered pages. The document's styles apply only inside the viewer, and running heads, footers and notes between pages are left out of a highlighted excerpt.
 - **PDF:** text extracted with `pdfjs-dist` on the server. The client renders with pdf.js (`react-pdf`) with its text layer enabled, so text is selectable.
 - **No text layer:** if a PDF yields fewer than 20 extractable characters per page on average, treat it as scanned. Then:
   - if OCR is available, run OCR (§8.3)
@@ -444,7 +444,7 @@ These are defined once, in `packages/shared/src/messages.ts`, as exported consta
   - `mammoth`, `pdfjs-dist`
 - **`apps/web`:**
   - Vite + React + React Router
-  - `react-pdf`, `mammoth` (browser), `dompurify`
+  - `react-pdf`, `docx-preview`, `dompurify`
   - `react-markdown`, `rehype-slug`, `rehype-sanitize`
   - plain CSS modules
 
@@ -562,7 +562,7 @@ Build:
 - layout: chat on the left, viewer in the centre, sidebar on the right (collapsible)
 - drag-and-drop and file picker
 - the PDF and DOCX viewers
-- the selection popover with the check-mark button
+- the selection popover: auto-send one second after a highlight, with a "…" marker while it waits
 - the chat
 - the sidebar, with scroll-to-section
 - disclaimer rendering

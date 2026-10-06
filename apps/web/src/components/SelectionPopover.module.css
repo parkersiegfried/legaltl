@@ -1,20 +1,18 @@
-.check {
+.marker {
   position: fixed;
   /* Above the sidebar, which overlays the document in narrow windows. */
   z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 32px;
   height: 32px;
-  border: none;
   border-radius: 50%;
-  background: #2f855a;
+  background: #a0aec0;
   color: #fff;
   font-size: 1.125rem;
   line-height: 1;
-  cursor: pointer;
-  box-shadow: 0 2px 6px rgb(0 0 0 / 30%);
-}
-
-.check:disabled {
-  background: #a0aec0;
   cursor: wait;
+  user-select: none;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 30%);
 }

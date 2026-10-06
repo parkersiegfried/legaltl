@@ -1,8 +1,8 @@
 # legaltl — Legalese Translator (prototype)
 
 Explains US, English-language contracts in plain English. A user opens one contract (.docx or a
-PDF with a text layer) in the browser, then highlights a passage and clicks ✓, or asks a question
-in the chat. A classifier model labels each query; code then opens a matching attorney-reviewed
+PDF with a text layer) in the browser, then highlights a passage (it is sent a second after the
+selection is finished), or asks a question in the chat. A classifier model labels each query; code then opens a matching attorney-reviewed
 wiki page, asks a generator model for an explanation (always shown with `[DISCLAIMER]` and
 audited), posts a fixed redirect message for legal-advice or off-topic requests, or navigates
 away on a clear prompt-injection attempt. Student attorneys write the wiki in an admin area.
@@ -230,7 +230,11 @@ questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
 **Upload and viewer**
 
 - [ ] Drag a text-layer PDF onto the viewer: it renders, and the chat says "Opened … (N pages)".
-- [ ] Drag a .docx onto the chat panel: it replaces the PDF and renders as formatted text.
+- [ ] Drag a .docx onto the chat panel: it replaces the PDF and renders as pages like Word's:
+      list numbers (1.1, (a)), table borders, centred titles, headers and footers with page
+      numbers ("Page 2 of 5") on each page. A Word-saved contract breaks pages close to where Word
+      does, and no clause number is repeated or skipped at a page break.
+- [ ] The .docx pages fit the viewer width (no sideways scrolling, also in a narrow window).
 - [ ] "Replace…", "Open file…", and (with nothing open) "Choose file…" open the file picker and
       accept .pdf and .docx.
 - [ ] A .txt file, a renamed file (e.g. a .txt renamed to .pdf), and a file over the size limit
@@ -248,25 +252,32 @@ questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
 - [ ] A 300-page PDF scrolls smoothly (pages render as they come into view) and the tab's memory
       stays flat while scrolling to the end (pages far from view are released).
 - [ ] Links in a .docx contract open in a new tab.
+- [ ] Highlighting a .docx passage that runs onto the next page sends it without the footer and
+      header text between the pages (check the excerpt in the admin audit log).
 
 **Highlight**
 
-- [ ] Selecting text in the PDF or DOCX shows a ✓ button next to the selection; clicking empty
-      space or collapsing the selection hides it. Selecting text outside the viewer does not.
-      Scrolling the selection out of view hides the button.
+- [ ] Selecting text in the PDF or DOCX and releasing the mouse sends it about one second later,
+      with no button to click: the selection clears and the chat shows "Working…". Selecting text
+      outside the viewer (chat, sidebar) sends nothing.
+- [ ] Pausing mid-drag with the mouse button held sends nothing; the second starts on release.
+- [ ] Clicking elsewhere within a second of selecting (clearing the selection) sends nothing.
+- [ ] Extending a selection with Shift+arrow keys restarts the one-second wait.
 - [ ] Dragging a selection past the end of a PDF line selects only up to that line, not the
       rest of the page.
-- [ ] Click at the start of a PDF passage, scroll several pages, Shift+click the end: the button
-      shows "…" until those pages are ready, then ✓; the explanation covers the whole passage
-      (or, above 20,000 characters, `QUERY_TOO_LONG` names the full length).
-- [ ] ✓ on a severability clause (sample data) opens "[SAMPLE] Severability" in the sidebar, with
-      `[WIKI_DISCLAIMER]` at the top. In an employment contract it scrolls to the employment
-      section.
-- [ ] ✓ on a clause with no wiki page shows a generated explanation in the sidebar, starting with
-      `[DISCLAIMER]`.
-- [ ] ✓ on text asking for advice (e.g. a sentence you add: "Should I sign this?") posts
+- [ ] Click at the start of a PDF passage, scroll several pages, Shift+click the end: a grey "…"
+      marker shows next to the selection until those pages are ready, then it is sent; the
+      explanation covers the whole passage (or, above 20,000 characters, `QUERY_TOO_LONG` names
+      the full length). Scrolling the selection out of view hides the marker.
+- [ ] Highlighting a severability clause (sample data) opens "[SAMPLE] Severability" in the
+      sidebar, with `[WIKI_DISCLAIMER]` at the top. In an employment contract it scrolls to the
+      employment section.
+- [ ] Highlighting a clause with no wiki page shows a generated explanation in the sidebar,
+      starting with `[DISCLAIMER]`.
+- [ ] Highlighting text asking for advice (e.g. a sentence you add: "Should I sign this?") posts
       `[LEGAL_ADVICE_REDIRECT_MESSAGE]` in the chat on its own, with no quote of the selection.
-- [ ] While a request runs, ✓ is greyed out and the chat shows "Working…".
+- [ ] Highlighting a passage while a request runs shows the "…" marker next to it; it is sent
+      once that request finishes.
 
 **Chat**
 
@@ -289,8 +300,8 @@ questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
 - [ ] The » / « button collapses and reopens the sidebar; a new result reopens it.
 - [ ] The disclaimer stays visible at the top while scrolling a long page.
 - [ ] "Open in wiki" opens the page (at the matched section) in a new tab.
-- [ ] In a window 1100 px wide or narrower, the open sidebar lies over the document (not the
-      chat); the ✓ button stays clickable above it; « / » still work.
+- [ ] In a window 800 px wide or narrower, the open sidebar lies over the document (not the
+      chat); the "…" marker shows above it; « / » still work.
 
 **Session**
 
@@ -375,6 +386,14 @@ questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
   reopened after the session was purged (slow reload, server restart) starts empty without a
   notice.
 - **Page counts for .docx are estimates** (`<Pages>` from the file, or words ÷ 500).
+- **.docx layout is approximate.** The viewer (docx-preview) draws pages from the file's styles,
+  not with Word's layout engine: floating pictures and text boxes, columns, and exact line breaks
+  can differ. Pages break where Word last saved them, moved to the nearest paragraph start, so a
+  page can run longer than in Word; files never opened in Word show one page per section or
+  manual break. Header and footer page numbers (PAGE, NUMPAGES) are counted from the pages shown,
+  ignoring a section's restart value; other fields show the value Word saved. Fonts embedded in
+  the file are not used (installed fonts stand in), and comments and tracked changes are not
+  shown (the text reads as if all changes were accepted).
 - **Page numbers in PDFs** are removed when a bare number at the top or bottom of the page counts
   up with the pages; a clause number that does exactly that is removed too.
 - **Section tags follow headings by anchor.** Renaming a heading is caught (the editor asks to
