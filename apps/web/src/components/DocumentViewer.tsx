@@ -76,6 +76,12 @@ const LazyPage = memo(function LazyPage({
   const [near, setNear] = useState(false);
   const [ratio, setRatio] = useState(PAGE_RATIO);
   const mounted = near || pinned;
+  // Stable: react-pdf renders the text layer again whenever this callback changes, which would
+  // drop a selection being made in it (this page re-renders when the selection pins it).
+  const onTextLayerDone = useCallback(
+    () => onTextReady(pageNumber, true),
+    [pageNumber, onTextReady],
+  );
   // Not ready until its text layer renders again: after mounting, and after a width change.
   useEffect(() => {
     onTextReady(pageNumber, false);
@@ -112,9 +118,9 @@ const LazyPage = memo(function LazyPage({
             renderTextLayer
             renderAnnotationLayer={false}
             onLoadSuccess={(page) => setRatio(page.originalHeight / page.originalWidth)}
-            onLoadError={() => onTextReady(pageNumber, true)}
-            onRenderTextLayerSuccess={() => onTextReady(pageNumber, true)}
-            onRenderTextLayerError={() => onTextReady(pageNumber, true)}
+            onLoadError={onTextLayerDone}
+            onRenderTextLayerSuccess={onTextLayerDone}
+            onRenderTextLayerError={onTextLayerDone}
           />
         </Suspense>
       )}
