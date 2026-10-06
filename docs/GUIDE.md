@@ -360,6 +360,9 @@ document, or drop another file.
 
 - Only **.pdf** and **.docx** files work, up to 100 MB and 400 pages. Older Word files (.doc) must
   be saved as .docx first.
+- A .docx is shown as pages much like Word shows them, with its numbering, tables, headers and
+  footers. The layout is close to Word's but not exact: pages can break a little differently, and
+  pictures placed beside text may sit elsewhere. Comments and tracked changes are not shown.
 - One document at a time. A new one replaces the old one; if the new one is rejected, the old one
   stays open.
 - Scanned PDFs are read with OCR if it is installed. The chat says "… is scanned; running text

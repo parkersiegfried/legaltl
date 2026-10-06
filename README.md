@@ -230,7 +230,11 @@ questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
 **Upload and viewer**
 
 - [ ] Drag a text-layer PDF onto the viewer: it renders, and the chat says "Opened … (N pages)".
-- [ ] Drag a .docx onto the chat panel: it replaces the PDF and renders as formatted text.
+- [ ] Drag a .docx onto the chat panel: it replaces the PDF and renders as pages like Word's:
+      list numbers (1.1, (a)), table borders, centred titles, headers and footers with page
+      numbers ("Page 2 of 5") on each page. A Word-saved contract breaks pages close to where Word
+      does, and no clause number is repeated or skipped at a page break.
+- [ ] The .docx pages fit the viewer width (no sideways scrolling, also in a narrow window).
 - [ ] "Replace…", "Open file…", and (with nothing open) "Choose file…" open the file picker and
       accept .pdf and .docx.
 - [ ] A .txt file, a renamed file (e.g. a .txt renamed to .pdf), and a file over the size limit
@@ -248,6 +252,8 @@ questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
 - [ ] A 300-page PDF scrolls smoothly (pages render as they come into view) and the tab's memory
       stays flat while scrolling to the end (pages far from view are released).
 - [ ] Links in a .docx contract open in a new tab.
+- [ ] Highlighting a .docx passage that runs onto the next page sends it without the footer and
+      header text between the pages (check the excerpt in the admin audit log).
 
 **Highlight**
 
@@ -380,6 +386,14 @@ questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
   reopened after the session was purged (slow reload, server restart) starts empty without a
   notice.
 - **Page counts for .docx are estimates** (`<Pages>` from the file, or words ÷ 500).
+- **.docx layout is approximate.** The viewer (docx-preview) draws pages from the file's styles,
+  not with Word's layout engine: floating pictures and text boxes, columns, and exact line breaks
+  can differ. Pages break where Word last saved them, moved to the nearest paragraph start, so a
+  page can run longer than in Word; files never opened in Word show one page per section or
+  manual break. Header and footer page numbers (PAGE, NUMPAGES) are counted from the pages shown,
+  ignoring a section's restart value; other fields show the value Word saved. Fonts embedded in
+  the file are not used (installed fonts stand in), and comments and tracked changes are not
+  shown (the text reads as if all changes were accepted).
 - **Page numbers in PDFs** are removed when a bare number at the top or bottom of the page counts
   up with the pages; a clause number that does exactly that is removed too.
 - **Section tags follow headings by anchor.** Renaming a heading is caught (the editor asks to

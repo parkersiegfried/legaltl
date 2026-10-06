@@ -36,14 +36,32 @@
   box-shadow: 0 1px 4px rgb(0 0 0 / 15%);
 }
 
+/*
+ * A .docx rendered by docx-preview: its own pages, zoomed in code to the PDF page width. Contained,
+ * so nothing a document positions or layers can cover the rest of the app.
+ */
 .docx {
-  max-width: 800px;
-  margin: 0 auto;
-  padding: 2.5rem 3rem;
-  background: #fff;
+  contain: layout paint;
+  isolation: isolate;
+  /* The app's text styles are not the document's: Word's defaults where the document sets none. */
+  color: #000;
+  line-height: normal;
+}
+
+.docx :global(.legaltl-docx .docx-wrapper) {
+  background: none;
+  padding: 0;
+}
+
+.docx :global(.legaltl-docx .docx-wrapper > section.docx) {
+  margin: 0 0 1rem;
   box-shadow: 0 1px 4px rgb(0 0 0 / 15%);
-  font-family: Georgia, 'Times New Roman', serif;
-  line-height: 1.5;
+}
+
+/* Running heads, footers and page numbers cannot be highlighted (notes can). */
+.docx :global(.legaltl-docx section.docx > header),
+.docx :global(.legaltl-docx section.docx > footer) {
+  user-select: none;
 }
 
 .empty,

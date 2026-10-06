@@ -338,7 +338,7 @@ server:     { host: 127.0.0.1, port: 8787 }
 
 ### 8.2 Text extraction
 
-- **DOCX:** `mammoth` raw text on the server. The client renders with `mammoth` (browser build) to HTML, sanitized with DOMPurify.
+- **DOCX:** `mammoth` raw text on the server. The client renders with `docx-preview` (pages, list numbering, tables, headers and footers) to HTML, sanitized with DOMPurify. Page breaks follow Word's last saved layout, moved to paragraph boundaries; header and footer page numbers are computed for the rendered pages. The document's styles apply only inside the viewer, and running heads, footers and notes between pages are left out of a highlighted excerpt.
 - **PDF:** text extracted with `pdfjs-dist` on the server. The client renders with pdf.js (`react-pdf`) with its text layer enabled, so text is selectable.
 - **No text layer:** if a PDF yields fewer than 20 extractable characters per page on average, treat it as scanned. Then:
   - if OCR is available, run OCR (§8.3)
@@ -444,7 +444,7 @@ These are defined once, in `packages/shared/src/messages.ts`, as exported consta
   - `mammoth`, `pdfjs-dist`
 - **`apps/web`:**
   - Vite + React + React Router
-  - `react-pdf`, `mammoth` (browser), `dompurify`
+  - `react-pdf`, `docx-preview`, `dompurify`
   - `react-markdown`, `rehype-slug`, `rehype-sanitize`
   - plain CSS modules
 

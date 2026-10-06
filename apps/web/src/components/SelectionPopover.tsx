@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { HighlightTrigger } from '../lib/highlightTrigger';
-import { normalizeExcerpt } from '../lib/selection';
+import { normalizeExcerpt, selectionText } from '../lib/selection';
 import styles from './SelectionPopover.module.css';
 
 /** How long a finished selection must stay unchanged before it is explained (§3.2). */
@@ -36,7 +36,7 @@ function readSelection(container: HTMLElement | null, { anywhere = false } = {})
   if (!container || !selection || selection.isCollapsed || selection.rangeCount === 0) return null;
   const range = selection.getRangeAt(0);
   if (!container.contains(range.commonAncestorContainer)) return null;
-  const excerpt = normalizeExcerpt(selection.toString());
+  const excerpt = normalizeExcerpt(selectionText(selection, range, container));
   if (!excerpt) return null;
   const rects = [...range.getClientRects()].filter((r) => r.width > 0 || r.height > 0);
   const last = rects.at(-1) ?? range.getBoundingClientRect();
