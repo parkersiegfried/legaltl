@@ -22,7 +22,8 @@ export type ViewerState =
 
 export interface DocumentViewerProps {
   state: ViewerState;
-  explainDisabled: boolean;
+  /** A request is running: highlights wait for it before they are sent. */
+  explainBusy: boolean;
   onFiles: (files: File[]) => void;
   onExplain: (excerpt: string) => void;
 }
@@ -207,12 +208,7 @@ function PdfView({
 }
 
 /** Centre pane: the PDF (pdf.js with a text layer) or DOCX (HTML) viewer, and the drop target. */
-export function DocumentViewer({
-  state,
-  explainDisabled,
-  onFiles,
-  onExplain,
-}: DocumentViewerProps) {
+export function DocumentViewer({ state, explainBusy, onFiles, onExplain }: DocumentViewerProps) {
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
   const [selectionPending, setSelectionPending] = useState(false);
   const measured = useWidth(scrollElement);
@@ -272,7 +268,7 @@ export function DocumentViewer({
       {state.status === 'ready' && (
         <SelectionPopover
           container={scrollElement}
-          disabled={explainDisabled}
+          busy={explainBusy}
           preparing={selectionPending}
           onExplain={onExplain}
         />

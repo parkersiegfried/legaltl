@@ -71,8 +71,7 @@ export function Sidebar({ content, open, onToggle }: SidebarProps) {
           </ErrorBoundary>
         ) : (
           <p className={styles.empty}>
-            Highlight text in the document and click ✓, or ask a question in the chat. Explanations
-            open here.
+            Highlight text in the document, or ask a question in the chat. Explanations open here.
           </p>
         )}
       </div>

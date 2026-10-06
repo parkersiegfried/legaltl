@@ -1,8 +1,8 @@
 # legaltl — Legalese Translator (prototype)
 
 Explains US, English-language contracts in plain English. A user opens one contract (.docx or a
-PDF with a text layer) in the browser, then highlights a passage and clicks ✓, or asks a question
-in the chat. A classifier model labels each query; code then opens a matching attorney-reviewed
+PDF with a text layer) in the browser, then highlights a passage (it is sent a second after the
+selection is finished), or asks a question in the chat. A classifier model labels each query; code then opens a matching attorney-reviewed
 wiki page, asks a generator model for an explanation (always shown with `[DISCLAIMER]` and
 audited), posts a fixed redirect message for legal-advice or off-topic requests, or navigates
 away on a clear prompt-injection attempt. Student attorneys write the wiki in an admin area.
@@ -251,22 +251,27 @@ questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
 
 **Highlight**
 
-- [ ] Selecting text in the PDF or DOCX shows a ✓ button next to the selection; clicking empty
-      space or collapsing the selection hides it. Selecting text outside the viewer does not.
-      Scrolling the selection out of view hides the button.
+- [ ] Selecting text in the PDF or DOCX and releasing the mouse sends it about one second later,
+      with no button to click: the selection clears and the chat shows "Working…". Selecting text
+      outside the viewer (chat, sidebar) sends nothing.
+- [ ] Pausing mid-drag with the mouse button held sends nothing; the second starts on release.
+- [ ] Clicking elsewhere within a second of selecting (clearing the selection) sends nothing.
+- [ ] Extending a selection with Shift+arrow keys restarts the one-second wait.
 - [ ] Dragging a selection past the end of a PDF line selects only up to that line, not the
       rest of the page.
-- [ ] Click at the start of a PDF passage, scroll several pages, Shift+click the end: the button
-      shows "…" until those pages are ready, then ✓; the explanation covers the whole passage
-      (or, above 20,000 characters, `QUERY_TOO_LONG` names the full length).
-- [ ] ✓ on a severability clause (sample data) opens "[SAMPLE] Severability" in the sidebar, with
-      `[WIKI_DISCLAIMER]` at the top. In an employment contract it scrolls to the employment
-      section.
-- [ ] ✓ on a clause with no wiki page shows a generated explanation in the sidebar, starting with
-      `[DISCLAIMER]`.
-- [ ] ✓ on text asking for advice (e.g. a sentence you add: "Should I sign this?") posts
+- [ ] Click at the start of a PDF passage, scroll several pages, Shift+click the end: a grey "…"
+      marker shows next to the selection until those pages are ready, then it is sent; the
+      explanation covers the whole passage (or, above 20,000 characters, `QUERY_TOO_LONG` names
+      the full length). Scrolling the selection out of view hides the marker.
+- [ ] Highlighting a severability clause (sample data) opens "[SAMPLE] Severability" in the
+      sidebar, with `[WIKI_DISCLAIMER]` at the top. In an employment contract it scrolls to the
+      employment section.
+- [ ] Highlighting a clause with no wiki page shows a generated explanation in the sidebar,
+      starting with `[DISCLAIMER]`.
+- [ ] Highlighting text asking for advice (e.g. a sentence you add: "Should I sign this?") posts
       `[LEGAL_ADVICE_REDIRECT_MESSAGE]` in the chat on its own, with no quote of the selection.
-- [ ] While a request runs, ✓ is greyed out and the chat shows "Working…".
+- [ ] Highlighting a passage while a request runs shows the "…" marker next to it; it is sent
+      once that request finishes.
 
 **Chat**
 
@@ -290,7 +295,7 @@ questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
 - [ ] The disclaimer stays visible at the top while scrolling a long page.
 - [ ] "Open in wiki" opens the page (at the matched section) in a new tab.
 - [ ] In a window 1100 px wide or narrower, the open sidebar lies over the document (not the
-      chat); the ✓ button stays clickable above it; « / » still work.
+      chat); the "…" marker shows above it; « / » still work.
 
 **Session**
 
