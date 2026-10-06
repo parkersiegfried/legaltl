@@ -294,7 +294,7 @@ questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
 - [ ] The » / « button collapses and reopens the sidebar; a new result reopens it.
 - [ ] The disclaimer stays visible at the top while scrolling a long page.
 - [ ] "Open in wiki" opens the page (at the matched section) in a new tab.
-- [ ] In a window 1100 px wide or narrower, the open sidebar lies over the document (not the
+- [ ] In a window 800 px wide or narrower, the open sidebar lies over the document (not the
       chat); the "…" marker shows above it; « / » still work.
 
 **Session**

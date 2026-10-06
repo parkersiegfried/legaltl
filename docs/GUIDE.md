@@ -349,7 +349,7 @@ rules about which documents may be used.
   The **Wiki** link at the top opens the public wiki in a new tab.
 - **Centre, the document:** the contract you opened.
 - **Right, the sidebar:** wiki pages and explanations of highlighted text. **»** hides it and
-  **«** shows it again; a new answer reopens it. In a narrow window (1100 pixels wide or less), the
+  **«** shows it again; a new answer reopens it. In a narrow window (800 pixels wide or less), the
   open sidebar lies over the right side of the document; hide it with » to see the whole page.
 
 #### Open a contract
