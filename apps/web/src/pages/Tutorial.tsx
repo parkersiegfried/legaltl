@@ -13,6 +13,7 @@ import { markerPosition, SelectionMarker } from '../components/SelectionPopover'
 import { TranslatorLayout } from '../components/TranslatorLayout';
 import { WikiRenderer } from '../components/WikiRenderer';
 import { api, UiError } from '../lib/api';
+import { usePrefersReducedMotion } from '../lib/reducedMotion';
 import { renderDocx } from '../lib/renderDocx';
 import { placeTextBox, sameRect, spotlightHole, type Rect, type Size } from '../lib/spotlight';
 import { locatePassage, nodeOffset } from '../lib/textRange';
@@ -57,6 +58,7 @@ export function Tutorial() {
   const content = useLoad('site-content', () => api.siteContent());
   const contract = useLoad('sample-contract', loadSampleContract);
   const wikiIndex = useLoad('wiki-index', () => api.wikiIndex());
+  const reducedMotion = usePrefersReducedMotion();
 
   const failed =
     content.state.status === 'error'
@@ -92,6 +94,7 @@ export function Tutorial() {
       content={content.state.data}
       document={contract.state.data}
       wikiIndex={wikiIndex.state}
+      reducedMotion={reducedMotion}
     />
   );
 }
@@ -200,12 +203,13 @@ export function TutorialRunner({
   content,
   document: sampleDocument,
   wikiIndex,
-  reducedMotion = false,
+  reducedMotion,
 }: {
   content: SiteContentResponse;
   document: ViewerDocument;
   wikiIndex: Load<WikiIndexResponse>;
-  reducedMotion?: boolean;
+  /** Skip the animations: each step shows its end state, and there is no Replay (§12.6). */
+  reducedMotion: boolean;
 }) {
   const demo: TutorialDemo = content.tutorial;
   const navigate = useNavigate();

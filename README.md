@@ -6,6 +6,8 @@ selection is finished), or asks a question in the chat. A classifier model label
 wiki page, asks a generator model for an explanation (always shown with `[DISCLAIMER]` and
 audited), posts a fixed redirect message for legal-advice or off-topic requests, or navigates
 away on a clear prompt-injection attempt. Student attorneys write the wiki in an admin area.
+A landing page leads into the translator or into a scripted tutorial that walks through it with a
+sample contract.
 
 This is a **localhost prototype**: the server binds to `127.0.0.1` only, and there are no user
 accounts. See `CLAUDE.md` for the full brief, and **[docs/GUIDE.md](docs/GUIDE.md)** for a
@@ -30,7 +32,8 @@ pnpm db:seed           # optional: sample vocabulary and [SAMPLE] pages in data/
 pnpm dev               # server on http://127.0.0.1:8787, web app on http://127.0.0.1:5173
 ```
 
-Open http://127.0.0.1:5173 for the app, http://127.0.0.1:5173/wiki for the public wiki, and
+Open http://127.0.0.1:5173 for the landing page (the translator is at `/translate` and the
+tutorial at `/tutorial`), http://127.0.0.1:5173/wiki for the public wiki, and
 http://127.0.0.1:5173/admin for the admin area. Check the model connection once with
 `pnpm smoke:models` (one real classifier call and one generator call).
 
@@ -59,19 +62,20 @@ terminal. `.env` is never committed.
 
 ### Commands
 
-| Command             | What it does                                                                   |
-| ------------------- | ------------------------------------------------------------------------------ |
-| `pnpm dev`          | Runs the server and web app together (both reload when source files change)    |
-| `pnpm check`        | Typecheck, then lint (ESLint + Prettier), then unit tests (about 2 minutes)    |
-| `pnpm test [path]`  | Runs Vitest, optionally limited to files whose path contains `path`            |
-| `pnpm format`       | Formats the repo with Prettier (Markdown included)                             |
-| `pnpm db:migrate`   | Applies pending database migrations                                            |
-| `pnpm db:seed`      | Migrates, then adds the sample vocabulary and `[SAMPLE]` pages that are absent |
-| `pnpm db:generate`  | Writes a migration after editing `src/db/schema.ts`                            |
-| `pnpm smoke:models` | Manual: one real classifier + generator call (uses `.env`; costs a few cents)  |
+| Command                  | What it does                                                                                             |
+| ------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`               | Runs the server and web app together (both reload when source files change)                              |
+| `pnpm check`             | Typecheck, then lint (ESLint + Prettier), then unit tests (about 2 minutes)                              |
+| `pnpm test [path]`       | Runs Vitest, optionally limited to files whose path contains `path`                                      |
+| `pnpm format`            | Formats the repo with Prettier (Markdown included)                                                       |
+| `pnpm db:migrate`        | Applies pending database migrations                                                                      |
+| `pnpm db:seed`           | Migrates, then adds the sample vocabulary and `[SAMPLE]` pages that are absent                           |
+| `pnpm db:generate`       | Writes a migration after editing `src/db/schema.ts`                                                      |
+| `pnpm smoke:models`      | Manual: one real classifier + generator call (uses `.env`; costs a few cents)                            |
+| `pnpm tutorial:contract` | Regenerates the tutorial's sample contract (see [Landing page and tutorial](#landing-page-and-tutorial)) |
 
 The SQLite database (`database.path`, default `data/legaltl.sqlite`) holds the tag vocabulary, wiki
-pages, and the audit log. It never holds uploaded documents. `pnpm db:seed` never changes existing
+pages, the audit log, and the landing page and tutorial text. It never holds uploaded documents. `pnpm db:seed` never changes existing
 rows, but it adds back any sample page or tag that is missing, so do not re-run it after deleting
 the samples. The sample pages are placeholders, not legal content; delete them (in the admin area)
 before real use. To start over, stop the servers, delete the `data/` folder, and run
@@ -184,6 +188,44 @@ its answer is cut off at `maxOutputTokens`, the user gets `GENERATOR_REFUSED` or
   contract) to the generator.
 - Images in answers load only from this site (others show as "[image: …]"), and links open in a
   new tab (leaving the tab would end the session).
+- The translator's **Home** link leaves the page, so it ends the session like closing the tab: an
+  open document is purged about 10 s later.
+
+## Landing page and tutorial
+
+- **`/`** is the landing page: a headline, an intro, two buttons (into the translator at
+  `/translate` and into the tutorial at `/tutorial`), and a footer. The translator and the public
+  wiki pages have a **Home** link back to it.
+- **`/tutorial`** walks through the translator in five steps, using the same layout with a sample
+  contract. It is scripted: it creates no session, uploads nothing, makes no model calls, and the
+  translator underneath cannot be used while it runs. Each step dims everything except the area it
+  explains and shows a text box with **Back**, **Skip tutorial** (or Esc), "Step n of 5", and
+  **Replay** for steps with an animation. Finishing or skipping opens the translator.
+
+| Step                         | Spotlight          | What it shows                                                                                                          |
+| ---------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| 1. Welcome                   | none (all dimmed)  | Only the text box                                                                                                      |
+| 2. Contract and highlighting | document viewer    | A highlight grows across the severability clause, then the "…" marker appears                                          |
+| 3. Questions (left)          | chat               | A question is typed and sent; the answer appears in the chat with `[DISCLAIMER]`                                       |
+| 4. Wiki answers (right)      | chat, then sidebar | A question is typed; "Opened: …" appears and the chosen wiki page opens with `[WIKI_DISCLAIMER]` at the chosen section |
+| 5. The wiki                  | mock wiki view     | The live published wiki index, shown in place and not clickable                                                        |
+
+- **Text.** Every word of the landing page and the tutorial (each step's title and Markdown text,
+  and the two demo questions and the step 3 answer) is edited in the admin **Tutorial** tab. Until
+  someone saves there, bracketed placeholders show (`[LANDING_HEADLINE]`, `[TUTORIAL_STEP_1_TITLE]`,
+  …; see `packages/shared/src/messages.ts`). The demo disclaimers are added by code, as for real
+  answers, and are not edited there.
+- **Step 4's wiki page** is chosen in the Tutorial tab: a published page and, optionally, one of
+  its `## Heading` sections. With no page chosen, or after the page is unpublished or deleted, step
+  4 skips its demo (spotlight and text only). If the section's heading is renamed, the demo opens
+  the page at the top. The Tutorial tab warns in both cases.
+- **The sample contract** ("[SAMPLE] Consulting Services Agreement", clearly fictional) is
+  `apps/web/public/samples/tutorial-contract.docx`, generated from the text in
+  `packages/shared/src/sampleContract.ts`. Step 2 highlights `SAMPLE_CLAUSE` from the same file. To
+  change the contract, edit that file, run `pnpm tutorial:contract`, and commit the new .docx; a
+  unit test fails if the two differ.
+- **Reduced motion.** With the system's "reduce motion" setting on, each step shows its end state
+  at once (no animations, no Replay).
 
 ## Admin
 
@@ -205,6 +247,10 @@ admin area has:
   #N", slug `draft-from-audit-N`; the scope and the audit's still-existing tags carried over; tags
   no longer in the vocabulary are listed) and opens it in the editor. The record then links to
   "Open draft page #N".
+- **Tutorial:** the landing page and tutorial text (see
+  [Landing page and tutorial](#landing-page-and-tutorial)), with a live preview beside each Markdown
+  field. Saving makes it live at once; there is no draft. Save is disabled while the chosen wiki
+  page is no longer published or the chosen section no longer exists.
 
 ## Scanned PDFs (optional OCR)
 
@@ -223,7 +269,7 @@ readable text shows `PDF_NO_TEXT_LAYER`.
 
 ## Manual test checklist (web app)
 
-Run `pnpm db:seed` once and `pnpm dev`, then open http://127.0.0.1:5173. Steps that get an answer
+Run `pnpm db:seed` once and `pnpm dev`, then open http://127.0.0.1:5173/translate. Steps that get an answer
 from a model need a real API key in `.env`; with a placeholder key everything else works and
 questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
 
@@ -323,6 +369,30 @@ questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
 - [ ] An unknown address (e.g. /nope, or /admin/nope when signed in) shows "Page not found" with
       links back.
 
+**Landing page and tutorial**
+
+- [ ] http://127.0.0.1:5173 shows the landing page (the placeholders until the Tutorial tab is
+      saved); its buttons open /translate and /tutorial.
+- [ ] The translator's **Home** link opens the landing page; so do the links on /wiki and
+      /wiki/<slug>.
+- [ ] /tutorial opens the sample contract with step 1 centred over a dimmed screen; Next has the
+      keyboard focus. No session is created (no `legaltl.sessionId` in sessionStorage) and the
+      server log shows no `POST /api/query`.
+- [ ] Step 2: the viewer is spotlighted, a highlight grows across the severability clause, then
+      the "…" marker appears after it. The text box does not cover the clause.
+- [ ] Step 3: the chat is spotlighted, the step 3 question is typed and sent, and the answer
+      appears with `[DISCLAIMER]`. Replay plays it again from an empty chat.
+- [ ] Step 4 (with a page chosen in the Tutorial tab): the question is typed, "Opened: <title>."
+      appears, the page opens in the sidebar with `[WIKI_DISCLAIMER]` at the chosen section, and
+      the spotlight moves to the sidebar. With no page chosen: the sidebar is spotlighted, nothing
+      plays, and there is no Replay.
+- [ ] Step 5: a mock wiki view shows the published pages grouped by dimension and tag; nothing in
+      it can be clicked. "Open the translator" opens /translate.
+- [ ] Back returns to the previous step and plays it from its start; Skip tutorial and Esc open
+      /translate from any step. Clicking the dimmed translator does nothing.
+- [ ] With the system's "reduce motion" setting on (or emulated in the browser's developer tools),
+      each step shows its end state at once and there is no Replay button.
+
 **Admin**
 
 - [ ] /admin redirects to the sign-in page; a wrong password shows "Incorrect password."
@@ -349,6 +419,14 @@ questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
       tags, with "Promoted from audit record #N."; the record then shows "Open draft page #N".
 - [ ] Delete or rename a tag that an audit record used, then promote that record: the editor lists
       the tags it could not add.
+- [ ] Tutorial: edit the landing headline, a step's text, and the step 3 answer; each Markdown
+      field's preview follows as you type (the answer's preview shows `[DISCLAIMER]`). Save shows
+      "Saved <time>. The changes are live.", and the landing page and /tutorial show the new text
+      after a reload.
+- [ ] Tutorial: the page picker lists only published pages; choosing one fills the section picker
+      with its `## Heading`s. Unpublish the chosen page: the tab warns that step 4 skips its demo,
+      and Save stays disabled until another page (or None) is chosen. Rename the chosen section's
+      heading: the tab warns that the demo opens the page at the top.
 
 ## Troubleshooting
 
@@ -405,5 +483,10 @@ questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
   for an invalid API key).
 - **Browsers.** Tested with Chromium; Firefox and Safari were not tested by automation (the PDF
   selection fix targets Safari and Chromium before 148). Windows was not tested.
+- **Tutorial.** It has no layout of its own for narrow windows: below 800 px it uses the
+  translator's narrow layout, and the text box may cover part of the spotlighted area. The step 2
+  highlight is drawn with the CSS Custom Highlight API; browsers without it show a real selection
+  instead, which a click can clear. The sample contract can only be changed in the code (see
+  [Landing page and tutorial](#landing-page-and-tutorial)).
 - **Not built (out of scope):** end-user accounts, rate limiting, internet exposure, end-to-end and
-  evaluation test suites.
+  evaluation test suites, a narrow-screen layout for the landing page and tutorial.

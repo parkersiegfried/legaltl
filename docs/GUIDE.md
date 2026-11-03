@@ -125,11 +125,13 @@ INFO: Server listening at http://127.0.0.1:8787
 (With OCR installed, the middle line says `OCR available`.) Then open these addresses in your
 browser:
 
-| Address                     | What it is                                     |
-| --------------------------- | ---------------------------------------------- |
-| http://127.0.0.1:5173       | The translator                                 |
-| http://127.0.0.1:5173/wiki  | The public wiki                                |
-| http://127.0.0.1:5173/admin | The admin area (sign in with `ADMIN_PASSWORD`) |
+| Address                         | What it is                                                      |
+| ------------------------------- | --------------------------------------------------------------- |
+| http://127.0.0.1:5173           | The landing page, with the way into the translator and tutorial |
+| http://127.0.0.1:5173/translate | The translator                                                  |
+| http://127.0.0.1:5173/tutorial  | The tutorial (a guided tour with a sample contract)             |
+| http://127.0.0.1:5173/wiki      | The public wiki                                                 |
+| http://127.0.0.1:5173/admin     | The admin area (sign in with `ADMIN_PASSWORD`)                  |
 
 Leave the terminal open while you use the app. Press **Ctrl+C** in it to stop both programs.
 pnpm then prints lines such as `ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL … Command failed with signal
@@ -277,7 +279,8 @@ with an error if either call fails.
 ### 2.3 Manual testing
 
 The full checklist is in the README under **"Manual test checklist (web app)"**: about 60 items in
-groups (upload and viewer, highlight, chat, sidebar and layout, session, wiki, admin). Work through
+groups (upload and viewer, highlight, chat, sidebar and layout, session, wiki, landing page and
+tutorial, admin). Work through
 it in a fresh browser window.
 
 **Prepare:**
@@ -346,7 +349,8 @@ rules about which documents may be used.
 **The screen** has three parts:
 
 - **Left, the chat:** your questions, the answers, and notes such as "Opened lease.pdf (12 pages).".
-  The **Wiki** link at the top opens the public wiki in a new tab.
+  The **Wiki** link at the top opens the public wiki in a new tab; **Home** goes back to the
+  landing page (and closes the document, as below).
 - **Centre, the document:** the contract you opened.
 - **Right, the sidebar:** wiki pages and explanations of highlighted text. **»** hides it and
   **«** shows it again; a new answer reopens it. In a narrow window (800 pixels wide or less), the
@@ -416,13 +420,19 @@ help whoever runs the app find the cause. [Appendix A](#appendix-a-error-message
   file, the database, or the logs.
 - **Reloading the page** keeps it: the chat says "Reopened your document …" (the chat history and
   the sidebar are cleared).
-- **Closing the tab** removes it about 10 seconds later. It is also removed if the tab stops
+- **Closing the tab**, or leaving the translator with **Home**, removes it about 10 seconds later. It is also removed if the tab stops
   responding for 90 seconds (for example when the computer sleeps); the chat then says "Your
   session expired, so the document was removed. Open it again to continue."
 - Each tab has its own document.
 - For AI explanations only, the clinic's audit log keeps your typed question or highlighted
   passage, together with the explanation, so that student attorneys can review explanations and
   turn good ones into wiki pages. It never keeps the document or its file name.
+
+**New to the translator?** The landing page's tutorial button starts a short guided tour: it
+dims the screen except for one part at a time, explains it, and shows it working on a sample
+contract. Nothing you do in the tour is sent anywhere. Use **Next** and **Back** to move through
+it, **Replay** to see a step's demonstration again, and **Skip tutorial** (or Esc) to go straight to
+the translator.
 
 ### 3.2 The public wiki
 
@@ -598,6 +608,30 @@ If a question you expected to match gets an AI explanation instead, check:
 
 ---
 
+### 3.4 The landing page and tutorial text
+
+The admin area's **Tutorial** tab holds every word of the landing page and the tutorial:
+
+- **Landing page:** the headline, the intro, the two button labels, and the footer.
+- **Tutorial steps:** a title and text for each of the five steps (welcome; the contract and
+  highlighting; questions in the chat; wiki answers in the sidebar; the wiki itself).
+- **Step 3 demo:** the question typed into the chat and the answer shown for it. The app adds
+  `[DISCLAIMER]` above the answer, as for a real one.
+- **Step 4 demo:** the question typed into the chat, and the published wiki page it opens (plus,
+  optionally, the section to scroll to). With no page chosen, step 4 explains the sidebar without a
+  demonstration.
+
+The intro, footer, step texts, and the answer are Markdown, with a preview beside each. **Save**
+makes the changes live at once, for everyone; there is no draft. Until the tab is first saved, the
+landing page and tutorial show placeholders such as `[LANDING_HEADLINE]`.
+
+If the step 4 page is later unpublished or deleted, the tutorial skips that demonstration and the
+tab shows a warning until another page is chosen. If its section heading is renamed, the
+demonstration opens the page at the top, and the tab warns too.
+
+The sample contract itself (a fictional consulting agreement) is part of the app's code; ask a
+developer to change it (README, "Landing page and tutorial").
+
 ## Appendix A: Error messages
 
 Errors from the server show a code and a request ID; errors that arise in the browser have neither.
@@ -641,16 +675,18 @@ Errors from the server show a code and a request ID; errors that arise in the br
 
 ## Appendix B: Where things are
 
-| What                                             | Where                                                            |
-| ------------------------------------------------ | ---------------------------------------------------------------- |
-| Secrets (API key, admin password, cookie secret) | `.env` (never shared or committed)                               |
-| Settings (models, limits, sessions)              | `config/app.yaml`; explained in the README under "Configuration" |
-| Wiki pages, tags, audit log                      | `data/legaltl.sqlite`                                            |
-| Placeholder texts (disclaimers, redirects)       | `packages/shared/src/messages.ts`                                |
-| Instructions given to the AI models              | `apps/server/src/prompts/` (versioned files)                     |
-| Logs                                             | The `pnpm dev` terminal only                                     |
-| Technical reference, full test checklist         | `README.md`                                                      |
-| The product brief                                | `CLAUDE.md`                                                      |
+| What                                             | Where                                                              |
+| ------------------------------------------------ | ------------------------------------------------------------------ |
+| Secrets (API key, admin password, cookie secret) | `.env` (never shared or committed)                                 |
+| Settings (models, limits, sessions)              | `config/app.yaml`; explained in the README under "Configuration"   |
+| Wiki pages, tags, audit log                      | `data/legaltl.sqlite`                                              |
+| Landing page and tutorial text                   | `data/legaltl.sqlite` (edit it in the admin **Tutorial** tab)      |
+| The tutorial's sample contract                   | `packages/shared/src/sampleContract.ts` (`pnpm tutorial:contract`) |
+| Placeholder texts (disclaimers, redirects)       | `packages/shared/src/messages.ts`                                  |
+| Instructions given to the AI models              | `apps/server/src/prompts/` (versioned files)                       |
+| Logs                                             | The `pnpm dev` terminal only                                       |
+| Technical reference, full test checklist         | `README.md`                                                        |
+| The product brief                                | `CLAUDE.md`                                                        |
 
 ## Appendix C: Terms
 
