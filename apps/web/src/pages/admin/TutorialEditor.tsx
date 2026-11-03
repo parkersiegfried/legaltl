@@ -1,8 +1,6 @@
 import {
-  DISCLAIMER,
   parseSections,
   TUTORIAL_STEP_KEYS,
-  withDisclaimer,
   type AdminPageList,
   type AdminSiteContentResponse,
   type Section,
@@ -12,6 +10,7 @@ import {
   type WikiDemoStatus,
 } from '@legaltl/shared';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { WikiRenderer } from '../../components/WikiRenderer';
 import { UiError } from '../../lib/api';
 import { adminApi } from '../../lib/adminApi';
@@ -27,10 +26,17 @@ export function TutorialEditor() {
   const { state } = useLoad('tutorial-editor', async () => ({
     saved: await adminApi.siteContent(),
     pages: (await adminApi.pages({ status: 'published' })).pages,
+    messages: await adminApi.messages(),
   }));
   if (state.status === 'loading') return <p>Loading…</p>;
   if (state.status === 'error') return <AdminError error={state.error} />;
-  return <TutorialForm saved={state.data.saved} pages={state.data.pages} />;
+  return (
+    <TutorialForm
+      saved={state.data.saved}
+      pages={state.data.pages}
+      disclaimerMd={state.data.messages.disclaimerMd}
+    />
+  );
 }
 
 /** Why the live tutorial's wiki demo is not as chosen, or null when it is (§12.4). */
@@ -95,13 +101,13 @@ function MarkdownField({
   label,
   value,
   onChange,
-  disclaimer,
+  disclaimerMd,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  /** Shown above the preview as the real answer would show it (inserted by code, not edited). */
-  disclaimer?: string;
+  /** Shown above the preview as the real answer would show it (edited in the Messages tab). */
+  disclaimerMd?: string;
 }) {
   return (
     <div className={`${styles.editor} ${styles.markdownRow}`}>
@@ -116,7 +122,7 @@ function MarkdownField({
       <div className={styles.field}>
         Preview
         <div className={styles.preview} aria-label={`${label} preview`}>
-          <WikiRenderer markdown={disclaimer ? withDisclaimer(disclaimer, value) : value} />
+          <WikiRenderer disclaimerMd={disclaimerMd ?? null} markdown={value} />
         </div>
       </div>
     </div>
@@ -218,9 +224,12 @@ export function WikiDemoFields({ value, onChange, pages, sections }: WikiDemoFie
 export function TutorialForm({
   saved: initial,
   pages,
+  disclaimerMd,
 }: {
   saved: AdminSiteContentResponse;
   pages: readonly PublishedPage[];
+  /** The current generated-explanation disclaimer (§10), shown above the step 3 answer preview. */
+  disclaimerMd: string;
 }) {
   const [saved, setSaved] = useState(initial);
   const [form, setForm] = useState<SiteContent>(initial.content);
@@ -301,7 +310,7 @@ export function TutorialForm({
       </div>
       <p className={styles.muted}>
         Saving makes the changes live immediately. The disclaimers shown with the demo answers are
-        added by the app and are not edited here.
+        added by the app and are edited in the <Link to="/admin/messages">Messages</Link> tab.
       </p>
       {notice && <p className={styles.notice}>{notice}</p>}
       {error && <AdminError error={error} keepPage />}
@@ -380,7 +389,7 @@ export function TutorialForm({
       <MarkdownField
         label="Answer"
         value={form.tutorial.generatedDemo.answerMd}
-        disclaimer={DISCLAIMER}
+        disclaimerMd={disclaimerMd}
         onChange={(answerMd) =>
           setTutorial({ generatedDemo: { ...form.tutorial.generatedDemo, answerMd } })
         }

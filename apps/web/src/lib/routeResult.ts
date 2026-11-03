@@ -1,22 +1,32 @@
 import type { QueryResponse, QuerySource } from '@legaltl/shared';
 
-/** What the right sidebar shows. Markdown already starts with its disclaimer. */
+/** What the right sidebar shows: Markdown with the disclaimer the server sent for it. */
 export type SidebarContent =
   | {
       kind: 'wiki';
       slug: string;
       title: string;
       sectionAnchor: string | null;
+      disclaimerMd: string;
       markdown: string;
       requestId: string;
     }
-  | { kind: 'generated'; markdown: string; auditId: number; requestId: string };
+  | {
+      kind: 'generated';
+      disclaimerMd: string;
+      markdown: string;
+      auditId: number;
+      requestId: string;
+    };
 
-/** A chat entry produced by a query result. */
+/**
+ * A chat entry produced by a query result: a one-line note, a generated explanation with its
+ * disclaimer, or a redirect message (Markdown, no disclaimer).
+ */
 export type ResultChatEntry =
   | { kind: 'note'; text: string }
-  | { kind: 'markdown'; markdown: string }
-  | { kind: 'message'; text: string };
+  | { kind: 'markdown'; disclaimerMd: string; markdown: string }
+  | { kind: 'message'; markdown: string };
 
 export interface UiTargets {
   sidebar?: SidebarContent;
@@ -47,9 +57,15 @@ export function routeResult(response: QueryResponse, source: QuerySource): UiTar
     case 'generated':
       return source === 'highlight'
         ? { sidebar: { kind: 'generated', ...response.generated, requestId } }
-        : { chat: { kind: 'markdown', markdown: response.generated.markdown } };
+        : {
+            chat: {
+              kind: 'markdown',
+              disclaimerMd: response.generated.disclaimerMd,
+              markdown: response.generated.markdown,
+            },
+          };
     case 'redirect_message':
-      return { chat: { kind: 'message', text: response.message } };
+      return { chat: { kind: 'message', markdown: response.message } };
     case 'rickroll':
       return { navigate: response.url };
   }

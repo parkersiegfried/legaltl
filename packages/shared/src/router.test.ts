@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MatchablePage } from './matcher';
-import { LEGAL_ADVICE_REDIRECT_MESSAGE, OFF_TOPIC_REDIRECT_MESSAGE } from './messages';
 import { route, type RouteDecision, type RouteInput } from './router';
 
 const RICKROLL_URL = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
@@ -34,12 +33,12 @@ describe('route (§5.3)', () => {
     {
       name: 'legal_advice → legal-advice redirect message',
       input: { intent: 'legal_advice', tags: ['clause_type:severability'] },
-      expected: { action: 'redirect_message', message: LEGAL_ADVICE_REDIRECT_MESSAGE },
+      expected: { action: 'redirect_message', reason: 'legal_advice' },
     },
     {
       name: 'off_topic → off-topic redirect message',
       input: { intent: 'off_topic', tags: [] },
-      expected: { action: 'redirect_message', message: OFF_TOPIC_REDIRECT_MESSAGE },
+      expected: { action: 'redirect_message', reason: 'off_topic' },
     },
     {
       name: 'clause with a match → wiki section',

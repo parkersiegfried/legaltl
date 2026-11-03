@@ -21,8 +21,8 @@ A localhost prototype of a SaaS "legalese translator" for US, English-language c
 A **classifier model** handles every query. It labels the query with an intent and with tags from an admin-managed vocabulary. It never answers the question itself. Deterministic code then routes the query in one of four ways:
 
 1. **Wiki match.** Open the matching attorney-reviewed wiki page (or subsection) in a right-hand sidebar.
-2. **No match.** Call a **generator model** for an explanation, always shown with `[DISCLAIMER]`, and save it to an audit log.
-3. **Legal-advice or off-topic request.** Post a fixed redirect message in the chat.
+2. **No match.** Call a **generator model** for an explanation, always shown with the generated disclaimer (§10), and save it to an audit log.
+3. **Legal-advice or off-topic request.** Post the matching redirect message (§10) in the chat.
 4. **Clear-cut prompt injection.** Navigate the browser to the configured Rick Astley URL.
 
 Student attorneys author the wiki pages in Markdown through an admin interface. A bar-licensed supervisor reviews them outside the system.
@@ -44,6 +44,7 @@ Student attorneys author the wiki pages in Markdown through an admin interface. 
   - audit log
   - "promote to draft"
   - landing page and tutorial text (§12.5)
+  - disclaimers and redirect messages (§10)
 - **Session-scoped document storage:** documents are destroyed when the tab closes.
 - **Optional local OCR** for scanned PDFs, using free `ocrmypdf`/Tesseract. Enabled only if installed (see §8.3).
 - **Unit tests.**
@@ -155,8 +156,8 @@ Server (Fastify, 127.0.0.1 only)                     POST /api/query
 | Classifier intent | Action |
 |---|---|
 | `injection` | `rickroll`: the client calls `window.location.assign(config.rickrollUrl)` |
-| `legal_advice` | `redirect_message`: post `[LEGAL_ADVICE_REDIRECT_MESSAGE]` in chat |
-| `off_topic` | `redirect_message`: post `[OFF_TOPIC_REDIRECT_MESSAGE]` in chat |
+| `legal_advice` | `redirect_message`: post the legal-advice redirect message (§10) in chat |
+| `off_topic` | `redirect_message`: post the off-topic redirect message (§10) in chat |
 | `general` / `clause` | run the matcher. If there is a match, `wiki`; if not, `generated` |
 
 Default `rickrollUrl`: `https://www.youtube.com/watch?v=dQw4w9WgXcQ`.
@@ -170,8 +171,9 @@ Default `rickrollUrl`: `https://www.youtube.com/watch?v=dQw4w9WgXcQ`.
 | `redirect_message` | chat | chat |
 | `rickroll` | navigate away | navigate away |
 
-- Generated content **always** carries `[DISCLAIMER]`, inserted by code above the explanation, never by the model.
-- Wiki content **always** carries `[WIKI_DISCLAIMER]`, inserted by code.
+- Generated content **always** carries the generated disclaimer (§10), inserted by code above the explanation, never by the model.
+- Wiki content **always** carries the wiki disclaimer (§10), inserted by code.
+- The server sends each disclaimer as its own field (`disclaimerMd`, §5.7), separate from the content, so the client can show it as a notice whatever its wording.
 
 ### 5.5 Matcher (pure function, the most heavily tested unit)
 
@@ -222,7 +224,7 @@ Default `rickrollUrl`: `https://www.youtube.com/watch?v=dQw4w9WgXcQ`.
 
 **System prompt:** explain in plain English, for education only, without advising the user what to do. State uncertainty where it exists. Do not claim attorney review. Output Markdown.
 
-**After generating:** write the audit record (§7.3), then return `{markdown, auditId}`. The disclaimer is added at render time from the placeholder constant.
+**After generating:** write the audit record (§7.3), then return `{markdown, auditId}`. The query response adds the current generated disclaimer (§10) alongside it.
 
 ### 5.7 API contract
 
@@ -232,9 +234,9 @@ POST /api/query
   200: {
     requestId: string,
     action: "wiki"|"generated"|"redirect_message"|"rickroll",
-    wiki?: { slug, title, sectionAnchor: string|null, markdown },
-    generated?: { markdown, auditId },
-    message?: string,
+    wiki?: { slug, title, sectionAnchor: string|null, disclaimerMd, markdown },
+    generated?: { disclaimerMd, markdown, auditId },
+    message?: string,          // the redirect message, in Markdown (§10)
     url?: string
   }
   error: { requestId, code, message }   // UI shows message + code + requestId
@@ -380,20 +382,28 @@ server:     { host: 127.0.0.1, port: 8787 }
   - detail view with all fields
   - **Promote to draft** button: creates a draft page with `body_md = output_md`, `scope = intent`, and page tags taken from audit tags that still exist; sets `source_audit_id`; records `promoted_page_id`; opens the editor
 - **Tutorial:** the landing page and tutorial text (§12.5).
+- **Messages:** the disclaimers and redirect messages (§10).
 - **Public wiki:**
   - `/wiki`: index of published pages grouped by dimension → tag
-  - `/wiki/:slug`: the full page with `[WIKI_DISCLAIMER]`
+  - `/wiki/:slug`: the full page with the wiki disclaimer (§10)
   - the sidebar uses the same renderer: `react-markdown` + `rehype-slug` + `rehype-sanitize`
   - each wiki view has a "Home" link to the landing page (§12.1)
 
-## 10. Placeholders (client supplies approved text later)
+## 10. Disclaimers and redirect messages (admin-edited)
 
-These are defined once, in `packages/shared/src/messages.ts`, as exported constants whose values are the literal placeholder strings:
+Four texts, all Markdown, edited in the admin **Messages** tab:
 
-- `[DISCLAIMER]`: shown with every generated explanation.
-- `[WIKI_DISCLAIMER]`: shown with every wiki page view. It will state that the content is educational, not legal advice, and forms no attorney-client relationship.
-- `[LEGAL_ADVICE_REDIRECT_MESSAGE]`
-- `[OFF_TOPIC_REDIRECT_MESSAGE]`
+- **Generated disclaimer:** shown with every generated explanation. Default `[DISCLAIMER]`.
+- **Wiki disclaimer:** shown with every wiki page view. It will state that the content is educational, not legal advice, and forms no attorney-client relationship. Default `[WIKI_DISCLAIMER]`.
+- **Legal-advice redirect message:** posted in chat for `legal_advice`. Default `[LEGAL_ADVICE_REDIRECT_MESSAGE]`.
+- **Off-topic redirect message:** posted in chat for `off_topic`. Default `[OFF_TOPIC_REDIRECT_MESSAGE]`.
+
+Rules:
+
+- **Storage:** one shared copy, stored as JSON in a single-row `message_content` table and validated by a Zod schema in `packages/shared`. Until an admin saves, the bracketed defaults are served; they are exported constants in `packages/shared/src/messages.ts`.
+- **Editing:** each field has a live preview, shown as users see it. No field may be empty. Changes are live on save; there is no draft/publish step.
+- **Rendering:** the text is Markdown, rendered with the same sanitizing renderer as wiki pages (§9). Headings in a disclaimer get no anchor ids, so they cannot clash with wiki section anchors.
+- **Insertion:** code inserts these texts, never a model. Only the current text is used. The audit log does not record which disclaimer wording was shown.
 
 ## 11. Non-functional requirements
 
@@ -428,11 +438,11 @@ These are defined once, in `packages/shared/src/messages.ts`, as exported consta
 |---|---|---|---|
 | 1 | Welcome | none (whole screen dimmed, centred box) | none |
 | 2 | Contract & highlighting | viewer | a selection grows across the sample clause, then the "…" marker appears; it stops there |
-| 3 | Left sidebar (chat) | chat | the generated-demo question is typed; its answer appears in chat with `[DISCLAIMER]` |
-| 4 | Right sidebar (wiki) | chat, then sidebar | the wiki-demo question is typed; the chat note "Opened: <title>" appears; the sidebar opens the chosen page with `[WIKI_DISCLAIMER]`, scrolled to the chosen section |
+| 3 | Left sidebar (chat) | chat | the generated-demo question is typed; its answer appears in chat with the generated disclaimer |
+| 4 | Right sidebar (wiki) | chat, then sidebar | the wiki-demo question is typed; the chat note "Opened: <title>" appears; the sidebar opens the chosen page with the wiki disclaimer, scrolled to the chosen section |
 | 5 | The wiki | a mock wiki view | the live published wiki index (dimension → tag), shown in place and not clickable |
 
-- Demo answers carry the same code-inserted disclaimers as real answers (§5.4). The disclaimers themselves are not editable here.
+- Demo answers carry the same code-inserted disclaimers as real answers (§5.4). The disclaimers are edited in the Messages tab (§10), not here.
 
 ### 12.4 Wiki demo page
 
@@ -486,7 +496,7 @@ These are defined once, in `packages/shared/src/messages.ts`, as exported consta
 - **`packages/shared`:**
   - Zod schemas and types for the API, classifier output, and config
   - the slug function (`github-slugger`)
-  - placeholder messages
+  - placeholder defaults and the disclaimer/redirect-message schema (§10)
   - the matcher and router pure functions, kept here so they are trivially testable
 - **`apps/server`:**
   - Fastify, `@fastify/multipart` (memory storage), `@fastify/cookie`
@@ -506,7 +516,7 @@ These are defined once, in `packages/shared/src/messages.ts`, as exported consta
 ```
 config/app.yaml
 .env.example
-packages/shared/src/{schemas,config,matcher,router,slug,messages,siteContent,sampleContract}.ts
+packages/shared/src/{schemas,config,matcher,router,slug,messages,messageContent,siteContent,sampleContract}.ts
 apps/server/src/
   index.ts  config.ts  errors.ts  logger.ts
   models/{provider.ts, anthropic.ts, openaiCompatible.ts, mock.ts, structured.ts}
@@ -514,7 +524,7 @@ apps/server/src/
   prompts/{classifier.v1.md, generator.v1.md}
   documents/{validate.ts, extract.ts, ocr.ts}
   session/store.ts
-  db/{schema.ts, migrate.ts, seed.ts, siteContent.ts}
+  db/{schema.ts, migrate.ts, seed.ts, siteContent.ts, messageContent.ts}
   routes/{query.ts, session.ts, wiki.ts, siteContent.ts, admin/*.ts}
 apps/web/src/
   components/{DocumentViewer, SelectionPopover, ChatPanel, Sidebar, WikiRenderer, TranslatorLayout, MockWikiView}
@@ -694,3 +704,14 @@ Do:
 - reduced motion (§12.6)
 - README: landing page and tutorial, the admin Tutorial tab, and manual test checklist additions
 - a final `pnpm check`
+
+### Phase 12 — Editable disclaimers and redirect messages
+
+Build:
+- the message-content Zod schema and placeholder defaults (§10)
+- the `message_content` table and migration
+- `GET`/`PUT /api/admin/messages`
+- the disclaimer as its own response field (`disclaimerMd`) on query, wiki and tutorial-demo responses; redirect messages from the stored text
+- the admin Messages tab (§10), with live previews
+
+**Exit criteria:** tests cover schema validation, the defaults before any save, admin auth on the new routes, live-on-save for every disclaimer and redirect message, Markdown rendering of the disclaimer, and the tab's previews and empty-field warning.

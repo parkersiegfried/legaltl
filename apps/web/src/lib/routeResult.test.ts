@@ -16,13 +16,14 @@ const wiki: QueryResponse = {
     slug: 'sample-severability',
     title: '[SAMPLE] Severability',
     sectionAnchor: 'severability-in-employment-contracts',
-    markdown: `${WIKI_DISCLAIMER}\n\n## Body`,
+    disclaimerMd: WIKI_DISCLAIMER,
+    markdown: '## Body',
   },
 };
 const generated: QueryResponse = {
   requestId,
   action: 'generated',
-  generated: { markdown: `${DISCLAIMER}\n\nExplanation`, auditId: 7 },
+  generated: { disclaimerMd: DISCLAIMER, markdown: 'Explanation', auditId: 7 },
 };
 const redirect: QueryResponse = {
   requestId,
@@ -47,9 +48,13 @@ const TABLE: [QueryResponse, QuerySource, UiTargets][] = [
     { sidebar: wikiSidebar, chat: { kind: 'note', text: 'Opened: [SAMPLE] Severability.' } },
   ],
   [generated, 'highlight', { sidebar: generatedSidebar }],
-  [generated, 'chat', { chat: { kind: 'markdown', markdown: generated.generated.markdown } }],
-  [redirect, 'highlight', { chat: { kind: 'message', text: LEGAL_ADVICE_REDIRECT_MESSAGE } }],
-  [redirect, 'chat', { chat: { kind: 'message', text: LEGAL_ADVICE_REDIRECT_MESSAGE } }],
+  [
+    generated,
+    'chat',
+    { chat: { kind: 'markdown', disclaimerMd: DISCLAIMER, markdown: 'Explanation' } },
+  ],
+  [redirect, 'highlight', { chat: { kind: 'message', markdown: LEGAL_ADVICE_REDIRECT_MESSAGE } }],
+  [redirect, 'chat', { chat: { kind: 'message', markdown: LEGAL_ADVICE_REDIRECT_MESSAGE } }],
   [rickroll, 'highlight', { navigate: rickroll.url }],
   [rickroll, 'chat', { navigate: rickroll.url }],
 ];
@@ -59,11 +64,12 @@ describe('routeResult (§5.4)', () => {
     expect(routeResult(response, source)).toEqual(expected);
   });
 
-  it('keeps the server-inserted disclaimer in every markdown target', () => {
-    expect(routeResult(wiki, 'chat').sidebar?.markdown.startsWith(WIKI_DISCLAIMER)).toBe(true);
-    expect(routeResult(generated, 'highlight').sidebar?.markdown.startsWith(DISCLAIMER)).toBe(true);
+  it('keeps the server-sent disclaimer with every wiki and generated target', () => {
+    expect(routeResult(wiki, 'chat').sidebar?.disclaimerMd).toBe(WIKI_DISCLAIMER);
+    expect(routeResult(wiki, 'highlight').sidebar?.disclaimerMd).toBe(WIKI_DISCLAIMER);
+    expect(routeResult(generated, 'highlight').sidebar?.disclaimerMd).toBe(DISCLAIMER);
     const chat = routeResult(generated, 'chat').chat;
-    expect(chat?.kind === 'markdown' && chat.markdown.startsWith(DISCLAIMER)).toBe(true);
+    expect(chat?.kind === 'markdown' && chat.disclaimerMd).toBe(DISCLAIMER);
   });
 
   it('keeps a null section anchor (page top)', () => {

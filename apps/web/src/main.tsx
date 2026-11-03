@@ -9,6 +9,7 @@ import { AuditDetail } from './pages/admin/AuditDetail';
 import { AuditList } from './pages/admin/AuditList';
 import { PageEditor } from './pages/admin/PageEditor';
 import { PagesList } from './pages/admin/PagesList';
+import { MessagesEditor } from './pages/admin/MessagesEditor';
 import { TutorialEditor } from './pages/admin/TutorialEditor';
 import { Vocabulary } from './pages/admin/Vocabulary';
 import { App } from './pages/App';
@@ -43,6 +44,7 @@ createRoot(root).render(
             <Route path="audit" element={<AuditList />} />
             <Route path="audit/:id" element={<AuditDetail />} />
             <Route path="tutorial" element={<TutorialEditor />} />
+            <Route path="messages" element={<MessagesEditor />} />
             <Route path="*" element={<NotFound />} />
           </Route>
           <Route path="*" element={<NotFound />} />

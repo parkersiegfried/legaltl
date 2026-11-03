@@ -1,13 +1,12 @@
 import {
-  DISCLAIMER,
+  redirectMessage,
   route,
-  WIKI_DISCLAIMER,
-  withDisclaimer,
   type AppConfig,
   type QueryRequest,
   type QueryResponse,
 } from '@legaltl/shared';
 import type { Db } from '../db/client';
+import { loadMessageContent } from '../db/messageContent';
 import { loadVocabulary } from '../db/vocabulary';
 import { loadMatchablePages, loadPublishedPage } from '../db/wikiIndex';
 import { AppError } from '../errors';
@@ -99,6 +98,7 @@ export async function runQuery(
       stage: 'route',
       durationMs: elapsedMs(routeStartedAt),
       action: decision.action,
+      ...(decision.action === 'redirect_message' && { reason: decision.reason }),
       ...(decision.action === 'wiki' && {
         pageSlug: decision.match.pageSlug,
         sectionAnchor: decision.match.sectionAnchor,
@@ -113,7 +113,11 @@ export async function runQuery(
       response = { requestId, action: 'rickroll', url: decision.url };
       break;
     case 'redirect_message':
-      response = { requestId, action: 'redirect_message', message: decision.message };
+      response = {
+        requestId,
+        action: 'redirect_message',
+        message: redirectMessage(loadMessageContent(db), decision.reason),
+      };
       break;
     case 'wiki': {
       // Same synchronous step as the match, so the page cannot be unpublished in between.
@@ -126,7 +130,8 @@ export async function runQuery(
           slug: page.slug,
           title: page.title,
           sectionAnchor: decision.match.sectionAnchor,
-          markdown: withDisclaimer(WIKI_DISCLAIMER, page.bodyMd),
+          disclaimerMd: loadMessageContent(db).wikiDisclaimerMd,
+          markdown: page.bodyMd,
         },
       };
       break;
@@ -149,7 +154,8 @@ export async function runQuery(
         requestId,
         action: 'generated',
         generated: {
-          markdown: withDisclaimer(DISCLAIMER, generated.markdown),
+          disclaimerMd: loadMessageContent(db).disclaimerMd,
+          markdown: generated.markdown,
           auditId: generated.auditId,
         },
       };

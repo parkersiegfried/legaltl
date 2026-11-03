@@ -3,8 +3,8 @@
 Explains US, English-language contracts in plain English. A user opens one contract (.docx or a
 PDF with a text layer) in the browser, then highlights a passage (it is sent a second after the
 selection is finished), or asks a question in the chat. A classifier model labels each query; code then opens a matching attorney-reviewed
-wiki page, asks a generator model for an explanation (always shown with `[DISCLAIMER]` and
-audited), posts a fixed redirect message for legal-advice or off-topic requests, or navigates
+wiki page, asks a generator model for an explanation (always shown with a disclaimer and
+audited), posts a redirect message for legal-advice or off-topic requests, or navigates
 away on a clear prompt-injection attempt. Student attorneys write the wiki in an admin area.
 A landing page leads into the translator or into a scripted tutorial that walks through it with a
 sample contract.
@@ -214,7 +214,7 @@ its answer is cut off at `maxOutputTokens`, the user gets `GENERATOR_REFUSED` or
   and the two demo questions and the step 3 answer) is edited in the admin **Tutorial** tab. Until
   someone saves there, bracketed placeholders show (`[LANDING_HEADLINE]`, `[TUTORIAL_STEP_1_TITLE]`,
   …; see `packages/shared/src/messages.ts`). The demo disclaimers are added by code, as for real
-  answers, and are not edited there.
+  answers, and are edited in the **Messages** tab, not there.
 - **Step 4's wiki page** is chosen in the Tutorial tab: a published page and, optionally, one of
   its `## Heading` sections. With no page chosen, or after the page is unpublished or deleted, step
   4 skips its demo (spotlight and text only). If the section's heading is renamed, the demo opens
@@ -251,6 +251,13 @@ admin area has:
   [Landing page and tutorial](#landing-page-and-tutorial)), with a live preview beside each Markdown
   field. Saving makes it live at once; there is no draft. Save is disabled while the chosen wiki
   page is no longer published or the chosen section no longer exists.
+- **Messages:** the generated-explanation disclaimer, the wiki disclaimer, and the legal-advice and
+  off-topic redirect messages, all Markdown, each with a live preview as users see it. Until
+  someone saves, the placeholders `[DISCLAIMER]`, `[WIKI_DISCLAIMER]`,
+  `[LEGAL_ADVICE_REDIRECT_MESSAGE]` and `[OFF_TOPIC_REDIRECT_MESSAGE]` show. Saving makes them live
+  at once everywhere they appear (translator, public wiki, tutorial demos, admin previews); no
+  field may be empty. Only the current wording is kept: the audit log does not record which
+  disclaimer a user saw.
 
 ## Scanned PDFs (optional OCR)
 
@@ -420,13 +427,23 @@ questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
 - [ ] Delete or rename a tag that an audit record used, then promote that record: the editor lists
       the tags it could not add.
 - [ ] Tutorial: edit the landing headline, a step's text, and the step 3 answer; each Markdown
-      field's preview follows as you type (the answer's preview shows `[DISCLAIMER]`). Save shows
+      field's preview follows as you type (the answer's preview shows the generated disclaimer).
+      Save shows
       "Saved <time>. The changes are live.", and the landing page and /tutorial show the new text
       after a reload.
 - [ ] Tutorial: the page picker lists only published pages; choosing one fills the section picker
       with its `## Heading`s. Unpublish the chosen page: the tab warns that step 4 skips its demo,
       and Save stays disabled until another page (or None) is chosen. Rename the chosen section's
       heading: the tab warns that the demo opens the page at the top.
+- [ ] Messages: before any save, the four fields show the bracketed placeholders. Edit each with
+      some Markdown (bold, a link); the previews follow as you type, the disclaimers as the notice
+      above sample text. Clearing a field shows a warning and disables Save.
+- [ ] Messages: Save shows "Saved <time>. The changes are live." Without restarting, the new
+      generated disclaimer shows above the next explanation (chat and sidebar) and in the audit
+      detail and tutorial step 3; the new wiki disclaimer shows on /wiki/<slug>, in the sidebar
+      (still sticky while scrolling), in the page editor preview and in tutorial step 4; "Should I
+      sign this?" and "What's the weather?" post the new redirect messages, with links opening in
+      a new tab.
 
 ## Troubleshooting
 

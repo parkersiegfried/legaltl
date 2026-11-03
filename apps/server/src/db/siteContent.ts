@@ -1,10 +1,7 @@
 import {
   DEFAULT_SITE_CONTENT,
-  DISCLAIMER,
   resolveWikiDemo,
   siteContentSchema,
-  WIKI_DISCLAIMER,
-  withDisclaimer,
   type AdminSiteContentResponse,
   type ResolvedWikiDemo,
   type SiteContent,
@@ -13,6 +10,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { AppError, BadRequestError } from '../errors';
 import type { Db } from './client';
+import { loadMessageContent } from './messageContent';
 import { pages, siteContent } from './schema';
 
 /** The stored landing page and tutorial text (§12), or the placeholder defaults if never saved. */
@@ -83,20 +81,23 @@ export function loadPublicSiteContent(db: Db): SiteContentResponse {
   const content = loadSiteContent(db);
   const { target } = resolveStoredWikiDemo(db, content);
   const { steps, generatedDemo, wikiDemo } = content.tutorial;
+  const messages = loadMessageContent(db);
   return {
     landing: content.landing,
     tutorial: {
       steps,
       generatedDemo: {
         question: generatedDemo.question,
-        markdown: withDisclaimer(DISCLAIMER, generatedDemo.answerMd),
+        disclaimerMd: messages.disclaimerMd,
+        markdown: generatedDemo.answerMd,
       },
       wikiDemo: target && {
         question: wikiDemo.question,
         slug: target.slug,
         title: target.title,
         sectionAnchor: target.sectionAnchor,
-        markdown: withDisclaimer(WIKI_DISCLAIMER, target.bodyMd),
+        disclaimerMd: messages.wikiDisclaimerMd,
+        markdown: target.bodyMd,
       },
     },
   };
