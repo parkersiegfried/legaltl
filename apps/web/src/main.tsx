@@ -9,8 +9,10 @@ import { AuditDetail } from './pages/admin/AuditDetail';
 import { AuditList } from './pages/admin/AuditList';
 import { PageEditor } from './pages/admin/PageEditor';
 import { PagesList } from './pages/admin/PagesList';
+import { TutorialEditor } from './pages/admin/TutorialEditor';
 import { Vocabulary } from './pages/admin/Vocabulary';
 import { App } from './pages/App';
+import { Landing } from './pages/Landing';
 import { CrashNotice, NotFound } from './pages/NotFound';
 import { WikiIndex } from './pages/WikiIndex';
 import { WikiPage } from './pages/WikiPage';
@@ -25,7 +27,8 @@ createRoot(root).render(
     <ErrorBoundary fallback={(error) => <CrashNotice error={error} />}>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<App />} />
+          <Route path="/" element={<Landing />} />
+          <Route path="/translate" element={<App />} />
           <Route path="/wiki" element={<WikiIndex />} />
           <Route path="/wiki/:slug" element={<WikiPage />} />
           <Route path="/admin/login" element={<AdminLogin />} />
@@ -37,6 +40,7 @@ createRoot(root).render(
             <Route path="vocabulary" element={<Vocabulary />} />
             <Route path="audit" element={<AuditList />} />
             <Route path="audit/:id" element={<AuditDetail />} />
+            <Route path="tutorial" element={<TutorialEditor />} />
             <Route path="*" element={<NotFound />} />
           </Route>
           <Route path="*" element={<NotFound />} />

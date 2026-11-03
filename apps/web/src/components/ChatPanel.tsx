@@ -61,9 +61,15 @@ export function ChatPanel({ entries, pending, onSend, onFiles }: ChatPanelProps)
     <FileDrop className={styles.panel} onFiles={onFiles}>
       <header className={styles.header}>
         <h1 className={styles.title}>Legalese Translator</h1>
-        <a href="/wiki" target="_blank" rel="noopener" className={styles.wikiLink}>
-          Wiki
-        </a>
+        <span className={styles.links}>
+          {/* A full page load, so leaving ends the session like closing the tab (§8.4). */}
+          <a href="/" className={styles.wikiLink}>
+            Home
+          </a>
+          <a href="/wiki" target="_blank" rel="noopener" className={styles.wikiLink}>
+            Wiki
+          </a>
+        </span>
       </header>
       <div className={styles.log} aria-live="polite">
         {entries.length === 0 && (

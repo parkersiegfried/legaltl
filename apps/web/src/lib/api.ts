@@ -4,6 +4,7 @@ import {
   heartbeatResponseSchema,
   queryResponseSchema,
   sessionStatusResponseSchema,
+  siteContentResponseSchema,
   uploadResponseSchema,
   wikiIndexResponseSchema,
   wikiPageResponseSchema,
@@ -122,4 +123,7 @@ export const api = {
 
   wikiPage: (slug: string, signal?: AbortSignal) =>
     request(`/api/wiki/${encodeURIComponent(slug)}`, { signal }, wikiPageResponseSchema),
+
+  /** Landing page and tutorial text (§12). */
+  siteContent: () => request('/api/site-content', {}, siteContentResponseSchema),
 };

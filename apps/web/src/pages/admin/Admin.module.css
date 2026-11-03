@@ -165,3 +165,12 @@
   grid-template-columns: 12rem 1fr;
   gap: 0.25rem 1rem;
 }
+
+.markdownField {
+  width: 100%;
+  min-height: 7rem;
+  box-sizing: border-box;
+  resize: vertical;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.875rem;
+}

@@ -38,6 +38,9 @@ export function WikiIndex() {
 
   return (
     <main className={styles.page}>
+      <nav className={styles.crumbs}>
+        <Link to="/">Home</Link>
+      </nav>
       <h1>Wiki</h1>
       {load.status === 'loading' && <p>Loading…</p>}
       {load.status === 'error' && <ErrorNotice error={load.error} />}

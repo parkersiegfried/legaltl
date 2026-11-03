@@ -47,9 +47,10 @@ export function WikiPage() {
 
   return (
     <main className={styles.page}>
-      <p>
+      <nav className={styles.crumbs}>
+        <Link to="/">Home</Link>
         <Link to="/wiki">← All pages</Link>
-      </p>
+      </nav>
       {load.status === 'loading' && <p>Loading…</p>}
       {load.status === 'error' && <ErrorNotice error={load.error} />}
       {load.status === 'ok' && (
