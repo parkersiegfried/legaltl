@@ -10,15 +10,50 @@ type Load =
   | { status: 'ok'; index: WikiIndexResponse }
   | { status: 'error'; error: UiError };
 
-function PageList({ pages }: { pages: WikiIndexResponse['untagged'] }) {
+function PageList({ pages, links }: { pages: WikiIndexResponse['untagged']; links: boolean }) {
   return (
     <ul>
       {pages.map((p) => (
-        <li key={p.slug}>
-          <Link to={`/wiki/${p.slug}`}>{p.title}</Link>
-        </li>
+        <li key={p.slug}>{links ? <Link to={`/wiki/${p.slug}`}>{p.title}</Link> : p.title}</li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * The wiki index's content: pages grouped by dimension, then tag. Without `links`, page titles are
+ * plain text (the tutorial's mock wiki view, §12.3).
+ */
+export function WikiIndexList({
+  index,
+  links = true,
+}: {
+  index: WikiIndexResponse;
+  links?: boolean;
+}) {
+  if (index.dimensions.length === 0 && index.untagged.length === 0) {
+    return <p>No pages have been published yet.</p>;
+  }
+  return (
+    <>
+      {index.dimensions.map((dim) => (
+        <section key={dim.key}>
+          <h2>{dim.label}</h2>
+          {dim.tags.map((tag) => (
+            <div key={tag.key}>
+              <h3>{tag.label}</h3>
+              <PageList pages={tag.pages} links={links} />
+            </div>
+          ))}
+        </section>
+      ))}
+      {index.untagged.length > 0 && (
+        <section>
+          <h2>Other pages</h2>
+          <PageList pages={index.untagged} links={links} />
+        </section>
+      )}
+    </>
   );
 }
 
@@ -38,33 +73,13 @@ export function WikiIndex() {
 
   return (
     <main className={styles.page}>
+      <nav className={styles.crumbs}>
+        <Link to="/">Home</Link>
+      </nav>
       <h1>Wiki</h1>
       {load.status === 'loading' && <p>Loading…</p>}
       {load.status === 'error' && <ErrorNotice error={load.error} />}
-      {load.status === 'ok' &&
-        (load.index.dimensions.length === 0 && load.index.untagged.length === 0 ? (
-          <p>No pages have been published yet.</p>
-        ) : (
-          <>
-            {load.index.dimensions.map((dim) => (
-              <section key={dim.key}>
-                <h2>{dim.label}</h2>
-                {dim.tags.map((tag) => (
-                  <div key={tag.key}>
-                    <h3>{tag.label}</h3>
-                    <PageList pages={tag.pages} />
-                  </div>
-                ))}
-              </section>
-            ))}
-            {load.index.untagged.length > 0 && (
-              <section>
-                <h2>Other pages</h2>
-                <PageList pages={load.index.untagged} />
-              </section>
-            )}
-          </>
-        ))}
+      {load.status === 'ok' && <WikiIndexList index={load.index} />}
     </main>
   );
 }

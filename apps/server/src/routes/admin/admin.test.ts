@@ -83,6 +83,8 @@ const PROTECTED: [InjectOptions['method'], string, unknown?][] = [
   ['GET', '/api/admin/audit'],
   ['GET', '/api/admin/audit/1'],
   ['POST', '/api/admin/audit/1/promote'],
+  ['GET', '/api/admin/site-content'],
+  ['PUT', '/api/admin/site-content', {}],
 ];
 
 describe('admin auth', () => {

@@ -1,5 +1,6 @@
 import {
   adminPageListSchema,
+  adminSiteContentResponseSchema,
   adminPageSchema,
   adminVocabularySchema,
   auditDetailSchema,
@@ -10,6 +11,7 @@ import {
   type PageInput,
   type PageStatus,
   type Scope,
+  type SiteContent,
   type TagInput,
 } from '@legaltl/shared';
 import { z } from 'zod';
@@ -71,4 +73,8 @@ export const adminApi = {
   auditRecord: (id: number) => request(`/api/admin/audit/${id}`, {}, auditDetailSchema),
   promote: (id: number) =>
     request(`/api/admin/audit/${id}/promote`, json('POST'), promoteResponseSchema),
+
+  siteContent: () => request('/api/admin/site-content', {}, adminSiteContentResponseSchema),
+  saveSiteContent: (content: SiteContent) =>
+    request('/api/admin/site-content', json('PUT', content), adminSiteContentResponseSchema),
 };

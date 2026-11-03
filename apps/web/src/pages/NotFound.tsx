@@ -8,7 +8,7 @@ export function NotFound() {
       <h1>Page not found</h1>
       <p>There is nothing at this address.</p>
       <p>
-        <Link to="/">Open the translator</Link> or <Link to="/wiki">browse the wiki</Link>.
+        <Link to="/translate">Open the translator</Link> or <Link to="/wiki">browse the wiki</Link>.
       </p>
     </main>
   );

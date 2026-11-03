@@ -36,12 +36,14 @@ Student attorneys author the wiki pages in Markdown through an admin interface. 
 - **Right sidebar:** shows a wiki page, scrolled to the matched section, or a generated explanation.
 - **Classifier + router + generator pipeline,** with both models swappable by config.
 - **Public wiki:** read-only browse at `/wiki`.
+- **Landing page and tutorial** (§12): a landing page at `/`, with the translator at `/translate` and a scripted, animated tutorial at `/tutorial`.
 - **Admin:**
   - shared-password login
   - tag vocabulary manager
   - page editor with section tags
   - audit log
   - "promote to draft"
+  - landing page and tutorial text (§12.5)
 - **Session-scoped document storage:** documents are destroyed when the tab closes.
 - **Optional local OCR** for scanned PDFs, using free `ocrmypdf`/Tesseract. Enabled only if installed (see §8.3).
 - **Unit tests.**
@@ -57,6 +59,7 @@ Student attorneys author the wiki pages in Markdown through an admin interface. 
 - end-to-end or evaluation test suites
 - internet exposure or rate limiting
 - AWS deployment
+- a narrow-screen or phone layout for the tutorial or landing page (§12.6)
 
 ## 3. User flows
 
@@ -376,10 +379,12 @@ server:     { host: 127.0.0.1, port: 8787 }
   - list with filters by date and intent
   - detail view with all fields
   - **Promote to draft** button: creates a draft page with `body_md = output_md`, `scope = intent`, and page tags taken from audit tags that still exist; sets `source_audit_id`; records `promoted_page_id`; opens the editor
+- **Tutorial:** the landing page and tutorial text (§12.5).
 - **Public wiki:**
   - `/wiki`: index of published pages grouped by dimension → tag
   - `/wiki/:slug`: the full page with `[WIKI_DISCLAIMER]`
   - the sidebar uses the same renderer: `react-markdown` + `rehype-slug` + `rehype-sanitize`
+  - each wiki view has a "Home" link to the landing page (§12.1)
 
 ## 10. Placeholders (client supplies approved text later)
 
@@ -398,6 +403,54 @@ These are defined once, in `packages/shared/src/messages.ts`, as exported consta
 - **Errors:** typed error classes with stable `code`s, for example `UPLOAD_TOO_LARGE`, `UPLOAD_TOO_MANY_PAGES`, `UPLOAD_BAD_TYPE`, `PDF_NO_TEXT_LAYER`, `SESSION_NOT_FOUND`, `CLASSIFIER_INVALID_OUTPUT`, `MODEL_PROVIDER_ERROR`, `CONFIG_INVALID`. The UI always shows the message, code, and `requestId`.
 - **Prompts:** stored as versioned files in `apps/server/src/prompts/`. The version is logged and stored in the audit log.
 - **Tests:** unit tests only. They make no network calls; the `mock` provider is used everywhere.
+
+## 12. Landing page & tutorial
+
+### 12.1 Routes and links
+
+- `/`: the landing page. `/translate`: the translator (previously at `/`). `/tutorial`: the tutorial.
+- The translator and the public wiki pages each have a "Home" link to `/`. The translator has no link to the tutorial.
+
+### 12.2 Landing page
+
+- A headline, an intro (Markdown), two buttons ("Open translator" → `/translate`, "Start tutorial" → `/tutorial`), and a footer (Markdown).
+- All five are admin-editable (§12.5).
+
+### 12.3 Tutorial
+
+- **Scripted only.** The tutorial makes no model calls, creates no session, and uploads nothing. Chat input and file drop are disabled.
+- **Sample contract:** a clearly fake `[SAMPLE]` .docx, bundled with the app and rendered in the normal DOCX viewer. It is generated from code with the `docx` package. The clause highlighted in step 2 is defined in code alongside the contract.
+- **Two functions:** a spotlight that dims everything except the area being explained, and a text box (title + Markdown body) explaining that area.
+- **Controls:** Back, Skip/Exit (any step), a "Step n of 5" indicator, and Replay (replays the current step's animation). Finishing or exiting goes to `/translate`.
+- **Steps:**
+
+| # | Step | Spotlight | Animation |
+|---|---|---|---|
+| 1 | Welcome | none (whole screen dimmed, centred box) | none |
+| 2 | Contract & highlighting | viewer | a selection grows across the sample clause, then the "…" marker appears; it stops there |
+| 3 | Left sidebar (chat) | chat | the generated-demo question is typed; its answer appears in chat with `[DISCLAIMER]` |
+| 4 | Right sidebar (wiki) | chat, then sidebar | the wiki-demo question is typed; the chat note "Opened: <title>" appears; the sidebar opens the chosen page with `[WIKI_DISCLAIMER]`, scrolled to the chosen section |
+| 5 | The wiki | a mock wiki view | the live published wiki index (dimension → tag), shown in place and not clickable |
+
+- Demo answers carry the same code-inserted disclaimers as real answers (§5.4). The disclaimers themselves are not editable here.
+
+### 12.4 Wiki demo page
+
+- Admins choose one published wiki page, and optionally one of its H2 sections, for the step 4 demo.
+- If no page is chosen, or the page is later deleted or unpublished, the step 4 demo is skipped; the step still shows its spotlight and text.
+- If the page is valid but the chosen section's heading no longer exists, the demo opens the page at the top, and the admin tab shows a warning.
+
+### 12.5 Admin: Tutorial tab
+
+- Editable: the landing headline, intro, both button labels and footer; each step's title and Markdown body; the generated demo's question and answer; the wiki demo's question, page and optional section.
+- Markdown fields have a live preview. The page picker lists published pages; the section picker lists the chosen page's H2 headings.
+- One shared copy, live on save; no draft/publish. Saving requires the chosen page to be published and the section (if any) to exist.
+- Until an admin saves, bracketed placeholders are served (e.g. `[LANDING_HEADLINE]`, `[TUTORIAL_STEP_1_TITLE]`), defined in `packages/shared/src/messages.ts`.
+
+### 12.6 Motion and screen size
+
+- With `prefers-reduced-motion`, animations are skipped and each step shows its end state; Replay is hidden.
+- No special narrow-screen handling. The tutorial reuses the translator's layout, so it inherits the translator's existing ≤ 800 px behaviour, but nothing is designed or tested for narrow screens.
 
 ---
 
@@ -453,7 +506,7 @@ These are defined once, in `packages/shared/src/messages.ts`, as exported consta
 ```
 config/app.yaml
 .env.example
-packages/shared/src/{schemas,config,matcher,router,slug,messages}.ts
+packages/shared/src/{schemas,config,matcher,router,slug,messages,siteContent,sampleContract}.ts
 apps/server/src/
   index.ts  config.ts  errors.ts  logger.ts
   models/{provider.ts, anthropic.ts, openaiCompatible.ts, mock.ts, structured.ts}
@@ -461,12 +514,13 @@ apps/server/src/
   prompts/{classifier.v1.md, generator.v1.md}
   documents/{validate.ts, extract.ts, ocr.ts}
   session/store.ts
-  db/{schema.ts, migrate.ts, seed.ts}
-  routes/{query.ts, session.ts, wiki.ts, admin/*.ts}
+  db/{schema.ts, migrate.ts, seed.ts, siteContent.ts}
+  routes/{query.ts, session.ts, wiki.ts, siteContent.ts, admin/*.ts}
 apps/web/src/
-  components/{DocumentViewer, SelectionPopover, ChatPanel, Sidebar, WikiRenderer}
-  pages/{App, WikiIndex, WikiPage, admin/*}
-  lib/{api.ts, session.ts, routeResult.ts}
+  components/{DocumentViewer, SelectionPopover, ChatPanel, Sidebar, WikiRenderer, TranslatorLayout, MockWikiView}
+  pages/{Landing, App, Tutorial, WikiIndex, WikiPage, admin/*}
+  lib/{api.ts, session.ts, routeResult.ts, tutorialSteps.ts, spotlight.ts, textRange.ts}
+apps/web/public/samples/tutorial-contract.docx   (generated: pnpm tutorial:contract)
 ```
 
 ## Commands (create these in Phase 0)
@@ -475,6 +529,7 @@ apps/web/src/
 - `pnpm check`: typecheck, then lint, then test, across all packages. It must exit non-zero on any failure.
 - `pnpm test [path]`: Vitest.
 - `pnpm db:migrate`, `pnpm db:seed`.
+- `pnpm tutorial:contract`: regenerates the tutorial's sample contract from `packages/shared/src/sampleContract.ts` (§12.3). Commit the result.
 - `pnpm smoke:models`: a **manual** script, never run by tests. It sends one classifier call and one generator call using real keys from `.env`. The user runs it.
 
 ## Phases
@@ -603,3 +658,39 @@ Do:
 - a final `pnpm check`
 
 **Report:** known limitations and the recommended next steps toward AWS deployment.
+
+### Phase 8 — Landing & tutorial: shared schemas and server
+
+Build:
+- the site-content Zod schema and placeholder defaults (§12.5)
+- the `site_content` table and migration
+- the wiki-demo resolver as a pure function (§12.4)
+- `GET /api/site-content` (public) and `GET`/`PUT /api/admin/site-content`
+
+**Exit criteria:** tests cover schema validation, every resolver case, admin auth on the new routes, live-on-save, and the defaults before any save.
+
+### Phase 9 — Routing, landing page, admin tab
+
+Build:
+- the routes in §12.1 and the "Home" links
+- the landing page
+- the admin Tutorial tab (§12.5), with previews and the page/section pickers and warnings
+
+**Exit criteria:** tests cover landing rendering and the admin tab's preview, pickers, and invalid-selection warning.
+
+### Phase 10 — Tutorial engine and demos
+
+Build:
+- a shared presentational translator layout, used by the translator and the tutorial
+- the step machine as a pure reducer in `lib/tutorialSteps.ts`
+- the spotlight overlay and text box (geometry as a pure function)
+- the cancellable step animations, the sample contract generator, and the mock wiki view
+
+**Exit criteria:** tests cover every step-machine transition, the geometry, animation cancellation on step change, and skipping the wiki demo.
+
+### Phase 11 — Reduced motion and handoff
+
+Do:
+- reduced motion (§12.6)
+- README: landing page and tutorial, the admin Tutorial tab, and manual test checklist additions
+- a final `pnpm check`

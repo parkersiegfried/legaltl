@@ -14,6 +14,7 @@ import { adminRoutes } from './routes/admin';
 import type { AdminSecrets } from './routes/admin/auth';
 import { queryRoutes } from './routes/query';
 import { sessionRoutes } from './routes/session';
+import { siteContentRoutes } from './routes/siteContent';
 import { wikiRoutes } from './routes/wiki';
 import { SessionStore } from './session/store';
 
@@ -132,6 +133,7 @@ export function buildApp({
   void app.register(healthRoutes, { prefix: '/api' });
   void app.register(sessionRoutes, { prefix: '/api', config, store, ocr });
   void app.register(wikiRoutes, { prefix: '/api', db });
+  void app.register(siteContentRoutes, { prefix: '/api', db });
   if (admin) void app.register(adminRoutes, { prefix: '/api/admin', db, secrets: admin });
   void app.register(queryRoutes, {
     prefix: '/api',

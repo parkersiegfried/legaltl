@@ -14,7 +14,7 @@ describe('NotFound and CrashNotice', () => {
       </MemoryRouter>,
     );
     expect(html).toContain('Page not found');
-    expect(html).toContain('href="/"');
+    expect(html).toContain('href="/translate"');
     expect(html).toContain('href="/wiki"');
   });
 

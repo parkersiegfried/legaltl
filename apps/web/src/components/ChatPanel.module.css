@@ -21,6 +21,11 @@
   font-size: 1.0625rem;
 }
 
+.links {
+  display: flex;
+  gap: 0.625rem;
+}
+
 .wikiLink {
   font-size: 0.875rem;
 }

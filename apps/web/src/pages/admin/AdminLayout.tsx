@@ -32,6 +32,9 @@ export function AdminLayout() {
         <NavLink to="/admin/audit" className={navClass}>
           Audit log
         </NavLink>
+        <NavLink to="/admin/tutorial" className={navClass}>
+          Tutorial
+        </NavLink>
         <span className={styles.spacer} />
         <a href="/wiki" target="_blank" rel="noopener" className={styles.navLink}>
           Public wiki

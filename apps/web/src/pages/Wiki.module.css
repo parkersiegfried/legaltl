@@ -3,3 +3,9 @@
   margin: 2rem auto;
   padding: 0 1rem 4rem;
 }
+
+.crumbs {
+  display: flex;
+  gap: 1.5rem;
+  margin: 1rem 0;
+}

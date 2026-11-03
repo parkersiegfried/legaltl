@@ -19,6 +19,11 @@ export interface ChatPanelProps {
   pending: boolean;
   onSend: (text: string) => void;
   onFiles: (files: File[]) => void;
+  /**
+   * Tutorial only (§12.3): the question box shows this scripted text, read-only, and nothing can
+   * be sent or opened.
+   */
+  demoDraft?: string;
 }
 
 function Entry({ entry }: { entry: ChatEntry }) {
@@ -42,8 +47,13 @@ function Entry({ entry }: { entry: ChatEntry }) {
 }
 
 /** Left panel: typed questions, answers, notes, and errors. Also a drop target for uploads. */
-export function ChatPanel({ entries, pending, onSend, onFiles }: ChatPanelProps) {
-  const [text, setText] = useState('');
+export function ChatPanel({ entries, pending, onSend, onFiles, demoDraft }: ChatPanelProps) {
+  const [typed, setTyped] = useState('');
+  const demo = demoDraft !== undefined;
+  const text = demo ? demoDraft : typed;
+  const setText = (value: string) => {
+    if (!demo) setTyped(value);
+  };
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -52,18 +62,24 @@ export function ChatPanel({ entries, pending, onSend, onFiles }: ChatPanelProps)
 
   const send = () => {
     const trimmed = text.trim();
-    if (!trimmed || pending) return;
+    if (!trimmed || pending || demo) return;
     onSend(trimmed);
     setText('');
   };
 
   return (
-    <FileDrop className={styles.panel} onFiles={onFiles}>
+    <FileDrop className={styles.panel} onFiles={onFiles} area="chat">
       <header className={styles.header}>
         <h1 className={styles.title}>Legalese Translator</h1>
-        <a href="/wiki" target="_blank" rel="noopener" className={styles.wikiLink}>
-          Wiki
-        </a>
+        <span className={styles.links}>
+          {/* A full page load, so leaving ends the session like closing the tab (§8.4). */}
+          <a href="/" className={styles.wikiLink}>
+            Home
+          </a>
+          <a href="/wiki" target="_blank" rel="noopener" className={styles.wikiLink}>
+            Wiki
+          </a>
+        </span>
       </header>
       <div className={styles.log} aria-live="polite">
         {entries.length === 0 && (
@@ -98,6 +114,7 @@ export function ChatPanel({ entries, pending, onSend, onFiles }: ChatPanelProps)
         <textarea
           className={styles.input}
           value={text}
+          readOnly={demo}
           rows={3}
           placeholder="Ask about the contract…"
           aria-label="Question"
@@ -110,8 +127,8 @@ export function ChatPanel({ entries, pending, onSend, onFiles }: ChatPanelProps)
           }}
         />
         <div className={styles.actions}>
-          <FilePickerButton onFiles={onFiles} label="Open file…" />
-          <button type="submit" className={styles.send} disabled={pending || !text.trim()}>
+          <FilePickerButton onFiles={onFiles} label="Open file…" disabled={demo} />
+          <button type="submit" className={styles.send} disabled={pending || demo || !text.trim()}>
             Send
           </button>
         </div>

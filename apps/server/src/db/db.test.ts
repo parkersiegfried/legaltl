@@ -28,13 +28,14 @@ const tableNames = () =>
     .all();
 
 describe('migrations', () => {
-  it('create every §7 table', () => {
+  it('create every §7 and §12 table', () => {
     expect(tableNames()).toEqual([
       'audit_explanations',
       'dimensions',
       'page_tags',
       'pages',
       'section_tags',
+      'site_content',
       'tags',
     ]);
   });

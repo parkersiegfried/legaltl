@@ -1,18 +1,13 @@
 import type { DocumentInfo, QuerySource } from '@legaltl/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChatPanel, type ChatEntry } from '../components/ChatPanel';
-import {
-  DocumentViewer,
-  type ViewerDocument,
-  type ViewerState,
-} from '../components/DocumentViewer';
-import { Sidebar } from '../components/Sidebar';
+import type { ChatEntry } from '../components/ChatPanel';
+import type { ViewerDocument, ViewerState } from '../components/DocumentViewer';
+import { TranslatorLayout } from '../components/TranslatorLayout';
 import { api, UiError } from '../lib/api';
 import { DocumentController } from '../lib/documentController';
 import { renderDocx } from '../lib/renderDocx';
 import { routeResult, type SidebarContent } from '../lib/routeResult';
 import { SessionClient } from '../lib/session';
-import styles from './App.module.css';
 
 type NewEntry = ChatEntry extends infer E ? (E extends ChatEntry ? Omit<E, 'id'> : never) : never;
 
@@ -32,20 +27,7 @@ async function toViewerDocument(
   }
 }
 
-/** Files dropped outside the drop zones would make the browser open them, unloading the app. */
-function preventStrayFileDrops(): () => void {
-  const guard = (event: DragEvent) => {
-    if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
-  };
-  window.addEventListener('dragover', guard);
-  window.addEventListener('drop', guard);
-  return () => {
-    window.removeEventListener('dragover', guard);
-    window.removeEventListener('drop', guard);
-  };
-}
-
-/** Main screen: chat on the left, document viewer in the centre, sidebar on the right. */
+/** /translate: the translator, with its session, document, and queries. */
 export function App() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [entries, setEntries] = useState<ChatEntry[]>([]);
@@ -64,8 +46,6 @@ export function App() {
     (err: unknown) => post({ kind: 'error', error: UiError.from(err) }),
     [post],
   );
-
-  useEffect(preventStrayFileDrops, []);
 
   useEffect(() => {
     const controller = new DocumentController({
@@ -137,20 +117,24 @@ export function App() {
   );
 
   return (
-    <div className={`${styles.layout} ${sidebarOpen ? '' : styles.sidebarCollapsed}`}>
-      <ChatPanel
-        entries={entries}
-        pending={pending}
-        onSend={(text) => void ask('chat', text)}
-        onFiles={openFiles}
-      />
-      <DocumentViewer
-        state={viewer}
-        explainBusy={pending}
-        onFiles={openFiles}
-        onExplain={(excerpt) => void ask('highlight', excerpt)}
-      />
-      <Sidebar content={sidebar} open={sidebarOpen} onToggle={() => setSidebarOpen((o) => !o)} />
-    </div>
+    <TranslatorLayout
+      chat={{
+        entries,
+        pending,
+        onSend: (text) => void ask('chat', text),
+        onFiles: openFiles,
+      }}
+      viewer={{
+        state: viewer,
+        explainBusy: pending,
+        onFiles: openFiles,
+        onExplain: (excerpt) => void ask('highlight', excerpt),
+      }}
+      sidebar={{
+        content: sidebar,
+        open: sidebarOpen,
+        onToggle: () => setSidebarOpen((o) => !o),
+      }}
+    />
   );
 }
