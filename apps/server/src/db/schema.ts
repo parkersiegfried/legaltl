@@ -146,3 +146,19 @@ export const auditExplanations = sqliteTable(
     check('audit_intent_check', sql`${t.intent} IN (${oneOf(SCOPES)})`),
   ],
 );
+
+// --- Landing page and tutorial text (§12) ---
+
+/** A single row (id 1): the admin-edited `SiteContent` as JSON. No row means the defaults. */
+export const siteContent = sqliteTable(
+  'site_content',
+  {
+    id: integer('id').primaryKey(),
+    contentJson: text('content_json').notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date())
+      .$onUpdateFn(() => new Date()),
+  },
+  (t) => [check('site_content_single_row', sql`${t.id} = 1`)],
+);
