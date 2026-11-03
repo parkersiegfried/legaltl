@@ -27,7 +27,11 @@ export function Sidebar({ content, open, onToggle }: SidebarProps) {
 
   if (!open) {
     return (
-      <aside className={`${styles.sidebar} ${styles.collapsed}`} aria-label="Explanation sidebar">
+      <aside
+        className={`${styles.sidebar} ${styles.collapsed}`}
+        aria-label="Explanation sidebar"
+        data-tutorial-area="sidebar"
+      >
         <button type="button" className={styles.toggle} onClick={onToggle} title="Show sidebar">
           «
         </button>
@@ -36,7 +40,7 @@ export function Sidebar({ content, open, onToggle }: SidebarProps) {
   }
 
   return (
-    <aside className={styles.sidebar} aria-label="Explanation sidebar">
+    <aside className={styles.sidebar} aria-label="Explanation sidebar" data-tutorial-area="sidebar">
       <header className={styles.header}>
         <h2 className={styles.title}>
           {content ? (content.kind === 'wiki' ? content.title : 'Explanation') : 'Explanations'}

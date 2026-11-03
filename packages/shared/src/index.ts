@@ -3,6 +3,7 @@ export * from './config';
 export * from './matcher';
 export * from './messages';
 export * from './router';
+export * from './sampleContract';
 export * from './schemas';
 export * from './siteContent';
 export * from './slug';

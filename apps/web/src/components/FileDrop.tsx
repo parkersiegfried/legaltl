@@ -7,16 +7,19 @@ export const ACCEPT =
 export interface FileDropProps {
   onFiles: (files: File[]) => void;
   className?: string;
+  /** The `data-tutorial-area` the tutorial's spotlight finds this element by (§12.3). */
+  area?: string;
   children: ReactNode;
 }
 
 /** A drop target for document files. Shows an outline while a file is dragged over it. */
-export function FileDrop({ onFiles, className = '', children }: FileDropProps) {
+export function FileDrop({ onFiles, className = '', area, children }: FileDropProps) {
   const [over, setOver] = useState(false);
   const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes('Files');
   return (
     <div
       className={`${className} ${styles.drop} ${over ? styles.over : ''}`}
+      data-tutorial-area={area}
       onDragOver={(e) => {
         if (!hasFiles(e)) return;
         e.preventDefault();

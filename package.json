@@ -16,7 +16,8 @@
     "db:generate": "pnpm --filter @legaltl/server db:generate",
     "db:migrate": "pnpm --filter @legaltl/server db:migrate",
     "db:seed": "pnpm --filter @legaltl/server db:seed",
-    "smoke:models": "pnpm --filter @legaltl/server smoke:models"
+    "smoke:models": "pnpm --filter @legaltl/server smoke:models",
+    "tutorial:contract": "pnpm --filter @legaltl/server tutorial:contract"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

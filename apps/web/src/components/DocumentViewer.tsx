@@ -26,6 +26,11 @@ export interface DocumentViewerProps {
   explainBusy: boolean;
   onFiles: (files: File[]) => void;
   onExplain: (excerpt: string) => void;
+  /**
+   * Explain the user's highlights (default). Off in the tutorial (§12.3), whose highlight is
+   * scripted and never sent.
+   */
+  highlighting?: boolean;
 }
 
 /** US Letter aspect ratio, for page placeholders before a page renders. */
@@ -238,7 +243,13 @@ function DocxView({ html, width }: { html: string; width: number }) {
 }
 
 /** Centre pane: the PDF (pdf.js with a text layer) or DOCX (HTML) viewer, and the drop target. */
-export function DocumentViewer({ state, explainBusy, onFiles, onExplain }: DocumentViewerProps) {
+export function DocumentViewer({
+  state,
+  explainBusy,
+  onFiles,
+  onExplain,
+  highlighting = true,
+}: DocumentViewerProps) {
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
   const [selectionPending, setSelectionPending] = useState(false);
   const measured = useWidth(scrollElement);
@@ -279,17 +290,17 @@ export function DocumentViewer({ state, explainBusy, onFiles, onExplain }: Docum
   }
 
   return (
-    <FileDrop className={styles.viewer} onFiles={onFiles}>
+    <FileDrop className={styles.viewer} onFiles={onFiles} area="viewer">
       {state.status === 'ready' && (
         <div className={styles.toolbar}>
           <span className={styles.name}>{state.document.name}</span>
-          <FilePickerButton onFiles={onFiles} label="Replace…" />
+          <FilePickerButton onFiles={onFiles} label="Replace…" disabled={!highlighting} />
         </div>
       )}
-      <div className={styles.scroll} ref={setScrollElement}>
+      <div className={styles.scroll} ref={setScrollElement} data-viewer-scroll>
         {content}
       </div>
-      {state.status === 'ready' && (
+      {state.status === 'ready' && highlighting && (
         <SelectionPopover
           container={scrollElement}
           busy={explainBusy}

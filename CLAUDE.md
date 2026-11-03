@@ -506,7 +506,7 @@ These are defined once, in `packages/shared/src/messages.ts`, as exported consta
 ```
 config/app.yaml
 .env.example
-packages/shared/src/{schemas,config,matcher,router,slug,messages,siteContent}.ts
+packages/shared/src/{schemas,config,matcher,router,slug,messages,siteContent,sampleContract}.ts
 apps/server/src/
   index.ts  config.ts  errors.ts  logger.ts
   models/{provider.ts, anthropic.ts, openaiCompatible.ts, mock.ts, structured.ts}
@@ -517,9 +517,10 @@ apps/server/src/
   db/{schema.ts, migrate.ts, seed.ts, siteContent.ts}
   routes/{query.ts, session.ts, wiki.ts, siteContent.ts, admin/*.ts}
 apps/web/src/
-  components/{DocumentViewer, SelectionPopover, ChatPanel, Sidebar, WikiRenderer}
+  components/{DocumentViewer, SelectionPopover, ChatPanel, Sidebar, WikiRenderer, TranslatorLayout, MockWikiView}
   pages/{Landing, App, Tutorial, WikiIndex, WikiPage, admin/*}
-  lib/{api.ts, session.ts, routeResult.ts, tutorialSteps.ts}
+  lib/{api.ts, session.ts, routeResult.ts, tutorialSteps.ts, spotlight.ts, textRange.ts}
+apps/web/public/samples/tutorial-contract.docx   (generated: pnpm tutorial:contract)
 ```
 
 ## Commands (create these in Phase 0)
@@ -528,6 +529,7 @@ apps/web/src/
 - `pnpm check`: typecheck, then lint, then test, across all packages. It must exit non-zero on any failure.
 - `pnpm test [path]`: Vitest.
 - `pnpm db:migrate`, `pnpm db:seed`.
+- `pnpm tutorial:contract`: regenerates the tutorial's sample contract from `packages/shared/src/sampleContract.ts` (§12.3). Commit the result.
 - `pnpm smoke:models`: a **manual** script, never run by tests. It sends one classifier call and one generator call using real keys from `.env`. The user runs it.
 
 ## Phases

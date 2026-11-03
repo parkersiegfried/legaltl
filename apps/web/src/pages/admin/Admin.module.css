@@ -174,3 +174,7 @@
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 0.875rem;
 }
+
+.markdownRow {
+  margin-bottom: 1rem;
+}

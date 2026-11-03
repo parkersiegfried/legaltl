@@ -104,7 +104,7 @@ function MarkdownField({
   disclaimer?: string;
 }) {
   return (
-    <div className={styles.editor}>
+    <div className={`${styles.editor} ${styles.markdownRow}`}>
       <label className={styles.field}>
         {label} (Markdown)
         <textarea

@@ -14,6 +14,7 @@ import { Vocabulary } from './pages/admin/Vocabulary';
 import { App } from './pages/App';
 import { Landing } from './pages/Landing';
 import { CrashNotice, NotFound } from './pages/NotFound';
+import { Tutorial } from './pages/Tutorial';
 import { WikiIndex } from './pages/WikiIndex';
 import { WikiPage } from './pages/WikiPage';
 
@@ -29,6 +30,7 @@ createRoot(root).render(
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/translate" element={<App />} />
+          <Route path="/tutorial" element={<Tutorial />} />
           <Route path="/wiki" element={<WikiIndex />} />
           <Route path="/wiki/:slug" element={<WikiPage />} />
           <Route path="/admin/login" element={<AdminLogin />} />

@@ -44,9 +44,7 @@ function readSelection(container: HTMLElement | null, { anywhere = false } = {})
   // Hidden while the end of the selection is scrolled out of the viewer.
   if (!anywhere && (last.bottom < bounds.top || last.top > bounds.bottom)) return null;
   // Just after the end of the selection, kept inside the viewer.
-  const top = Math.min(Math.max(last.bottom + 4, bounds.top), bounds.bottom - MARKER_SIZE);
-  const left = Math.min(Math.max(last.right + 4, bounds.left), bounds.right - MARKER_SIZE - 8);
-  return { top, left, excerpt };
+  return { ...markerPosition(last, bounds), excerpt };
 }
 
 /**
@@ -106,10 +104,23 @@ export function SelectionPopover({
 
   if (!marker) return null;
   const label = preparing ? 'Preparing the selected text' : 'Waiting for the current request';
+  return <SelectionMarker top={marker.top} left={marker.left} label={label} />;
+}
+
+/** The "…" marker shown next to a selection that is waiting to be sent (viewport position). */
+export function SelectionMarker({
+  top,
+  left,
+  label,
+}: {
+  top: number;
+  left: number;
+  label: string;
+}) {
   return (
     <div
       className={styles.marker}
-      style={{ top: marker.top, left: marker.left }}
+      style={{ top, left }}
       role="status"
       title={`${label}…`}
       aria-label={label}
@@ -119,4 +130,12 @@ export function SelectionPopover({
       …
     </div>
   );
+}
+
+/** Where the marker goes for a selection whose last line box is `last`, inside `bounds`. */
+export function markerPosition(last: DOMRect, bounds: DOMRect): { top: number; left: number } {
+  return {
+    top: Math.min(Math.max(last.bottom + 4, bounds.top), bounds.bottom - MARKER_SIZE),
+    left: Math.min(Math.max(last.right + 4, bounds.left), bounds.right - MARKER_SIZE - 8),
+  };
 }
