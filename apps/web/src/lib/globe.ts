@@ -16,8 +16,11 @@ export const INITIAL_GLOBE_VIEW: GlobeView = { rotation: -1.3, tilt: 0.4 };
 /** One turn a minute, westward, like the Earth seen from space. */
 export const SPIN_RADIANS_PER_MS = (2 * Math.PI) / 60_000;
 export const MAX_TILT = 1.1;
-/** Light from the upper left, in front. */
-const LIGHT = normalize([-0.55, 0.55, 0.65]);
+/**
+ * Light from in front, a little right and above: the part of the globe left on screen (its upper
+ * left, §13.4) shades from bright in the middle to dim at the edge, rather than all one tone.
+ */
+const LIGHT = normalize([0.35, 0.3, 0.9]);
 const LAND = ':-=+*#%@';
 const SEA = '.';
 const AMBIENT = 0.18;
@@ -32,6 +35,11 @@ export interface GlobeFrameOptions {
   rows: number;
   /** A character cell's height over its width; columns = round(rows × aspect). */
   aspect?: number;
+  /**
+   * Draw only this many lines and columns from the top left: the part left on screen when the
+   * globe runs off the bottom and right of the page (§13.4). Defaults to the whole globe.
+   */
+  crop?: { rows: number; cols: number };
   /** For tests: what counts as land. Defaults to the Natural Earth bitmap. */
   isLand?: (latDeg: number, lonDeg: number) => boolean;
 }
@@ -40,22 +48,24 @@ export interface GlobeFrameOptions {
 export const MONO_ASPECT = 1 / 0.6;
 
 /**
- * One frame: `rows` lines of equal length. Land is shaded from dim to bright by the light; the
+ * One frame: `rows` lines of equal length (or the `crop` of it). Land is shaded from dim to bright by the light; the
  * sea is a dot pattern; outside the globe is blank. Deterministic for a given view.
  */
 export function renderGlobe(
   view: GlobeView,
-  { rows, aspect = MONO_ASPECT, isLand = worldIsLand }: GlobeFrameOptions,
+  { rows, aspect = MONO_ASPECT, crop, isLand = worldIsLand }: GlobeFrameOptions,
 ): string[] {
   const cols = Math.round(rows * aspect);
+  const shownRows = Math.min(rows, crop?.rows ?? rows);
+  const shownCols = Math.min(cols, crop?.cols ?? cols);
   const radius = rows / 2;
   const sinT = Math.sin(view.tilt);
   const cosT = Math.cos(view.tilt);
   const lines: string[] = [];
-  for (let r = 0; r < rows; r++) {
+  for (let r = 0; r < shownRows; r++) {
     let line = '';
     const y = (rows / 2 - r - 0.5) / radius;
-    for (let c = 0; c < cols; c++) {
+    for (let c = 0; c < shownCols; c++) {
       const x = (c + 0.5 - cols / 2) / (radius * aspect);
       const d = x * x + y * y;
       if (d > 1) {

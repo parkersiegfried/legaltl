@@ -13,9 +13,7 @@
   border-radius: 4px;
   background: rgb(255 255 255 / 88%);
   color: var(--ink);
-  font-family: var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-family: var(--font-type);
   pointer-events: none;
   z-index: 10;
 }
@@ -28,10 +26,8 @@
   color: var(--ink);
   background: var(--paper);
   cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-family: var(--font-type);
+  font-size: 0.875rem;
 }
 
 .picker:not(.disabled):hover {

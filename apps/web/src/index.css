@@ -20,6 +20,8 @@
   --font-sans: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  /* Typewriter-style, in normal case: buttons, tabs, and the labels atop pop-ups. */
+  --font-type: 'Courier Prime', 'Courier New', Courier, monospace;
 }
 
 html,

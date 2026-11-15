@@ -39,6 +39,16 @@ describe('renderGlobe', () => {
     expect(lines[15]!.trim().length).toBeGreaterThan(40);
   });
 
+  it('draws only the top-left crop, matching the same part of the whole frame', () => {
+    const whole = renderGlobe(INITIAL_GLOBE_VIEW, { rows: 60 });
+    const crop = renderGlobe(INITIAL_GLOBE_VIEW, { rows: 60, crop: { rows: 21, cols: 67 } });
+    expect(crop).toHaveLength(21);
+    expect(crop).toEqual(whole.slice(0, 21).map((line) => line.slice(0, 67)));
+    expect(renderGlobe(INITIAL_GLOBE_VIEW, { rows: 10, crop: { rows: 99, cols: 99 } })).toEqual(
+      renderGlobe(INITIAL_GLOBE_VIEW, { rows: 10 }),
+    );
+  });
+
   it('is the same for the same view', () => {
     expect(frame()).toEqual(frame());
   });
@@ -56,14 +66,14 @@ describe('renderGlobe', () => {
     expect(allLand).not.toContain('.');
   });
 
-  it('shades land brighter towards the light (upper left) than on the far side', () => {
+  it('shades land brighter facing the light (front) than at the edge', () => {
     const lines = renderGlobe(
       { rotation: 0, tilt: 0 },
       { rows: 20, aspect: 2, isLand: () => true },
     );
     const ramp = ':-=+*#%@';
     const at = (r: number, c: number) => ramp.indexOf(lines[r]![c]!);
-    expect(at(6, 12)).toBeGreaterThan(at(14, 30));
+    expect(at(9, 22)).toBeGreaterThan(at(2, 8));
   });
 
   it('keeps only plain ASCII', () => {

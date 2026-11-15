@@ -46,29 +46,30 @@ export function Headline({ text }: { text: string }) {
   );
 }
 
-/** The landing page's content, as an admin last saved it (§12.2), beside the globe (§13.4). */
+/**
+ * The landing page's content, as an admin last saved it (§12.2), in front of the globe, which runs
+ * off the bottom-right corner of the window (§13.4).
+ */
 export function LandingView({ landing }: { landing: LandingContent }) {
   return (
     <>
-      <div className={styles.hero}>
-        <div className={styles.text}>
-          <Headline text={landing.headline} />
-          {landing.introMd.trim() && (
-            <div className={styles.intro}>
-              <WikiRenderer markdown={landing.introMd} />
-            </div>
-          )}
-          <div className={styles.actions}>
-            <Link to="/translate" className={styles.button}>
-              {landing.translatorButtonLabel}
-            </Link>
-            <Link to="/tutorial" className={styles.button}>
-              {landing.tutorialButtonLabel}
-            </Link>
-            <ThirdButton label={landing.thirdButtonLabel} link={landing.thirdButtonLink} />
+      <AsciiGlobe />
+      <div className={styles.text}>
+        <Headline text={landing.headline} />
+        {landing.introMd.trim() && (
+          <div className={styles.intro}>
+            <WikiRenderer markdown={landing.introMd} />
           </div>
+        )}
+        <div className={styles.actions}>
+          <Link to="/translate" className={styles.button}>
+            {landing.translatorButtonLabel}
+          </Link>
+          <Link to="/tutorial" className={styles.button}>
+            {landing.tutorialButtonLabel}
+          </Link>
+          <ThirdButton label={landing.thirdButtonLabel} link={landing.thirdButtonLink} />
         </div>
-        <AsciiGlobe />
       </div>
       {landing.footerMd.trim() && (
         <footer className={styles.footer}>

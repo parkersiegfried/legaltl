@@ -483,7 +483,8 @@ The look is adapted from softglossary.space (typographic, minimal). It is applie
 - **Fonts,** bundled with the app (no requests to font CDNs):
   - Instrument Sans: headlines and body, with large, light headlines
   - Instrument Serif italic: accents, i.e. the `*text*` words in the landing headline and parenthesised labels such as "(1)" before each wiki H2 and "( Contract type )" headers on the wiki index
-  - IBM Plex Mono: tabs, small uppercase labels, and tag chips (white on black)
+  - Courier Prime (typewriter-style), always in normal case: buttons, tabs, and the labels at the top of pop-ups (the chat window's title; the tutorial box's step indicator and Skip link). No text is set in capitals by styling.
+  - IBM Plex Mono: the globe, tag chips (white on black), and small labels such as chat notes and the document name
 - **Colour:** an off-white background with a faint dot grid, and black text. There is no accent colour. Disclaimers stay visually prominent.
 - **Tabs:** offset "paper folder" tabs with soft shadows.
 - **Wiki rendering** (sidebar, `/wiki/:slug`, the tutorial's mock wiki view): H2s are numbered "(1)", "(2)"… in the serif italic. The numbers are added by styling, so section anchors do not change. Links have a dotted underline. There is no line-number gutter.
@@ -492,8 +493,9 @@ The look is adapted from softglossary.space (typographic, minimal). It is applie
 
 ### 13.4 Landing globe
 
-- The landing page shows an ASCII-art globe that spins slowly and can be dragged to rotate it.
-- Coastlines come from public-domain Natural Earth data, embedded as a small bitmap.
+- The landing page shows a large, fine-grained ASCII-art globe that spins slowly and can be dragged to rotate it.
+- It is fixed to the bottom-right corner of the window and runs off it: about its top third and left two thirds are on screen. The page's text and buttons sit in front of it.
+- Coastlines come from public-domain Natural Earth data, embedded as a half-degree bitmap.
 - It is decorative, so it is hidden from screen readers.
 - With `prefers-reduced-motion`, it does not spin on its own but can still be dragged.
 

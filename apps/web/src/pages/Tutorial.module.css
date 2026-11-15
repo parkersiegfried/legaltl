@@ -64,10 +64,8 @@
 .progress {
   margin: 0;
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-family: var(--font-type);
+  font-size: 0.8125rem;
 }
 
 .title {
@@ -100,10 +98,8 @@
   padding: 0.375rem 0.875rem;
   border: 1px solid var(--ink);
   border-radius: 2px;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-family: var(--font-type);
+  font-size: 0.875rem;
   cursor: pointer;
 }
 
@@ -119,6 +115,7 @@
 
 .skip {
   font: inherit;
+  font-family: var(--font-type);
   font-size: 0.875rem;
   padding: 0;
   border: none;

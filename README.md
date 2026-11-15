@@ -251,12 +251,16 @@ variables in `apps/web/src/index.css`.
 
 - **Fonts** are bundled from `@fontsource` packages (imported in `apps/web/src/main.tsx`), so the
   app requests nothing from font CDNs: Instrument Sans (text), Instrument Serif italic (accents),
-  IBM Plex Mono (tabs, labels, buttons, tag chips).
+  Courier Prime (typewriter-style, in normal case: buttons, tabs, the labels atop pop-ups), IBM
+  Plex Mono (the globe, tag chips, small labels). Nothing is set in capitals by styling.
 - **Wiki pages** number their `##` sections "(1)", "(2)"… with CSS counters, so the headings'
   text and anchors (and the matcher's section links) are unchanged.
-- **The globe** (`AsciiGlobe`, `lib/globe.ts`) is drawn from `lib/worldMask.ts`, a 2° land bitmap
-  made once from Natural Earth's public-domain 1:50m land data (via `world-atlas` 2.0.2; not a
-  dependency). It turns once a minute; with reduced motion it only moves while dragged.
+- **The globe** (`AsciiGlobe`, `lib/globe.ts`) is 150 lines across, fixed to the window's
+  bottom-right corner so that about its top third and left two thirds show; only that part is
+  drawn. Its sizing is `--globe-size` in `AsciiGlobe.module.css`. It is drawn from
+  `lib/worldMask.ts`, a half-degree land bitmap made once from Natural Earth's public-domain 1:50m
+  land data (via `world-atlas` 2.0.2; not a dependency). It turns once a minute; with reduced
+  motion it only moves while dragged.
 
 ## Admin
 
@@ -420,7 +424,9 @@ questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
       on the landing page. Set a third button (e.g. "Browse the wiki", `/wiki`): it appears after
       the other two and opens /wiki; with an `https://` link it opens a new tab. Saving a label
       without a link (or `javascript:…`) is refused with a warning; clearing both hides it.
-- [ ] The landing page's globe turns slowly; dragging it turns and tips it. With reduce motion on,
+- [ ] The landing page's globe runs off the bottom-right corner (about its top third and left
+      two thirds show) behind the text, without scrollbars. It turns slowly; dragging it turns and
+      tips it, and the buttons over it still work. With reduce motion on,
       it stands still until dragged.
 - [ ] /tutorial opens the sample contract with step 1 centred over a dimmed screen; Next has the
       keyboard focus. No session is created (no `legaltl.sessionId` in sessionStorage) and the

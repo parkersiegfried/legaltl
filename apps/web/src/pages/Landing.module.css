@@ -1,20 +1,20 @@
+/*
+ * In front of the globe (z-index 0, AsciiGlobe.module.css). The page itself lets the pointer
+ * through to the globe; only its text and buttons take it.
+ */
 .page {
+  position: relative;
+  z-index: 1;
   max-width: 78rem;
   margin: 0 auto;
   padding: 8vh 2rem 4rem;
+  pointer-events: none;
 }
 
-.hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 2rem 3rem;
-}
-
-@media (max-width: 900px) {
-  .hero {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.text,
+.footer {
+  max-width: 48rem;
+  pointer-events: auto;
 }
 
 /* Large and light (§13.3); Instrument Sans has no weight below 400, so size and spacing do it. */
@@ -36,6 +36,7 @@
 
 .intro {
   max-width: 34rem;
+  pointer-events: auto;
   font-size: 1.1875rem;
   color: var(--ink-soft);
 }
@@ -60,10 +61,8 @@
   border-radius: 2px;
   background: var(--paper);
   color: var(--ink);
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-family: var(--font-type);
+  font-size: 0.9375rem;
   text-decoration: none;
   transition:
     background 120ms ease,

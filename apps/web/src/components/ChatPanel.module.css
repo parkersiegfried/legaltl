@@ -46,10 +46,8 @@
   border-radius: 2px;
   background: var(--ink);
   color: var(--paper);
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-family: var(--font-type);
+  font-size: 0.9375rem;
   cursor: pointer;
   box-shadow: var(--shadow-float);
   transition:
@@ -91,11 +89,9 @@
 
 .title {
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-family: var(--font-type);
+  font-size: 0.875rem;
   font-weight: 400;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .collapse {
@@ -194,10 +190,8 @@
   border-radius: 2px;
   background: var(--ink);
   color: var(--paper);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-family: var(--font-type);
+  font-size: 0.875rem;
   cursor: pointer;
 }
 
