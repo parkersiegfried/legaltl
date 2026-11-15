@@ -206,7 +206,11 @@ function chatFrames(demo: TutorialDemo): Frame[] {
     {
       requestId: DEMO_REQUEST_ID,
       action: 'generated',
-      generated: { markdown: demo.generatedDemo.markdown, auditId: 0 },
+      generated: {
+        disclaimerMd: demo.generatedDemo.disclaimerMd,
+        markdown: demo.generatedDemo.markdown,
+        auditId: 0,
+      },
     },
     'chat',
   );
@@ -232,6 +236,7 @@ function sidebarFrames(demo: TutorialDemo): Frame[] {
         slug: wiki.slug,
         title: wiki.title,
         sectionAnchor: wiki.sectionAnchor,
+        disclaimerMd: wiki.disclaimerMd,
         markdown: wiki.markdown,
       },
     },

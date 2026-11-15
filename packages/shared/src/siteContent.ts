@@ -167,19 +167,24 @@ export type AdminSiteContentResponse = z.infer<typeof adminSiteContentResponseSc
 
 /**
  * GET /api/site-content: what the landing page and tutorial show. Demo answers carry the same
- * code-inserted disclaimers as real answers (§5.4). `wikiDemo` is null when the demo is skipped.
+ * code-inserted disclaimers as real answers (§5.4), as `disclaimerMd`. `wikiDemo` is null when the demo is skipped.
  */
 export const siteContentResponseSchema = z.strictObject({
   landing: landingContentSchema,
   tutorial: z.strictObject({
     steps: stepsSchema,
-    generatedDemo: z.strictObject({ question: z.string(), markdown: z.string() }),
+    generatedDemo: z.strictObject({
+      question: z.string(),
+      disclaimerMd: z.string(),
+      markdown: z.string(),
+    }),
     wikiDemo: z
       .strictObject({
         question: z.string(),
         slug: z.string(),
         title: z.string(),
         sectionAnchor: z.string().nullable(),
+        disclaimerMd: z.string(),
         markdown: z.string(),
       })
       .nullable(),

@@ -5,8 +5,10 @@ import {
   adminVocabularySchema,
   auditDetailSchema,
   auditListSchema,
+  messageContentSchema,
   promoteResponseSchema,
   type DimensionInput,
+  type MessageContent,
   type NewTagInput,
   type PageInput,
   type PageStatus,
@@ -77,4 +79,8 @@ export const adminApi = {
   siteContent: () => request('/api/admin/site-content', {}, adminSiteContentResponseSchema),
   saveSiteContent: (content: SiteContent) =>
     request('/api/admin/site-content', json('PUT', content), adminSiteContentResponseSchema),
+
+  messages: () => request('/api/admin/messages', {}, messageContentSchema),
+  saveMessages: (content: MessageContent) =>
+    request('/api/admin/messages', json('PUT', content), messageContentSchema),
 };

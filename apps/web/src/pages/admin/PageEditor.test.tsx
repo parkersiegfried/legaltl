@@ -41,11 +41,17 @@ const page = (patch: Partial<AdminPage> = {}): AdminPage => ({
 const render = (props: { page: AdminPage | null }, state?: unknown) =>
   renderToStaticMarkup(
     <MemoryRouter initialEntries={[{ pathname: '/admin/pages/7', state }]}>
-      <EditorForm page={props.page} vocabulary={vocabulary} />
+      <EditorForm page={props.page} vocabulary={vocabulary} wikiDisclaimerMd={WIKI_NOTICE} />
     </MemoryRouter>,
   );
 
+const WIKI_NOTICE = 'Edited **wiki** disclaimer.';
+
 describe('EditorForm', () => {
+  it('shows the current wiki disclaimer above the preview', () => {
+    expect(render({ page: page() })).toContain('Edited <strong>wiki</strong> disclaimer.');
+  });
+
   it('renders sections whose anchors are names of object properties', () => {
     const html = render({ page: page() });
     expect(html).toContain('#constructor');

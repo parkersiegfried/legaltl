@@ -83,7 +83,8 @@ describe('GET /api/site-content', () => {
     expect(body.tutorial.steps).toEqual(DEFAULT_SITE_CONTENT.tutorial.steps);
     expect(body.tutorial.generatedDemo).toEqual({
       question: '[TUTORIAL_GENERATED_DEMO_QUESTION]',
-      markdown: `${DISCLAIMER}\n\n[TUTORIAL_GENERATED_DEMO_ANSWER]`,
+      disclaimerMd: DISCLAIMER,
+      markdown: '[TUTORIAL_GENERATED_DEMO_ANSWER]',
     });
     expect(body.tutorial.wikiDemo).toBeNull();
   });
@@ -107,14 +108,18 @@ describe('PUT /api/admin/site-content', () => {
     });
     const body = await publicContent();
     expect(body.landing.headline).toBe('Read your contract');
-    expect(body.tutorial.generatedDemo.markdown).toBe(`${DISCLAIMER}\n\nAn **example** answer.`);
+    expect(body.tutorial.generatedDemo).toMatchObject({
+      disclaimerMd: DISCLAIMER,
+      markdown: 'An **example** answer.',
+    });
     expect(body.tutorial.wikiDemo).toMatchObject({
       question: 'What is severability?',
       slug: 'sample-severability',
       title: '[SAMPLE] Severability',
       sectionAnchor: SECTION,
+      disclaimerMd: WIKI_DISCLAIMER,
     });
-    expect(body.tutorial.wikiDemo?.markdown.startsWith(`${WIKI_DISCLAIMER}\n\n`)).toBe(true);
+    expect(body.tutorial.wikiDemo?.markdown).toContain('## Severability in employment contracts');
   });
 
   it('saves again over the stored row', async () => {

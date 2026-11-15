@@ -73,7 +73,7 @@ export function LandingView({ landing }: { landing: LandingContent }) {
       </div>
       {landing.footerMd.trim() && (
         <footer className={styles.footer}>
-          <WikiRenderer markdown={landing.footerMd} />
+          <WikiRenderer disclaimerMd={null} markdown={landing.footerMd} />
         </footer>
       )}
     </>

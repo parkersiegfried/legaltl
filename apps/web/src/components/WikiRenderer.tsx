@@ -1,7 +1,6 @@
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import rehypeSanitize from 'rehype-sanitize';
 import rehypeSlug from 'rehype-slug';
-import { splitDisclaimer } from '../lib/disclaimer';
 import styles from './WikiRenderer.module.css';
 
 const SAME_ORIGIN_BASE = 'https://same-origin.invalid';
@@ -38,6 +37,8 @@ const BLOCKED_IMAGES: Components = {
 // Sanitize first, then add heading ids: rehype-sanitize would otherwise prefix the ids
 // ("user-content-…"), and they must equal the anchors from `parseSections` (§7.2).
 const REHYPE_PLUGINS = [rehypeSanitize, rehypeSlug];
+// The disclaimer gets no heading ids, so a heading in it cannot clash with a section anchor.
+const DISCLAIMER_REHYPE_PLUGINS = [rehypeSanitize];
 
 /** Links leave the app in a new tab: navigating this tab would close the session (§8.4). */
 const NEW_TAB_LINKS: Components = {
@@ -55,7 +56,12 @@ const NEW_TAB_LINKS: Components = {
 };
 
 export interface WikiRendererProps {
-  /** Markdown from the server, starting with its code-inserted disclaimer. */
+  /**
+   * The admin-edited disclaimer (§10) the server sent with this content, in Markdown, or null for
+   * content that has none (tutorial text, redirect messages, landing page).
+   */
+  disclaimerMd: string | null;
+  /** The content itself, in Markdown. */
   markdown: string;
   /** Keep the disclaimer visible at the top of the nearest scrolling container. */
   stickyDisclaimer?: boolean;
@@ -68,25 +74,35 @@ export interface WikiRendererProps {
  * The disclaimer is shown as a notice above the content, never dropped.
  */
 export function WikiRenderer({
+  disclaimerMd,
   markdown,
   stickyDisclaimer = false,
   newTabLinks = false,
 }: WikiRendererProps) {
-  const { disclaimer, body } = splitDisclaimer(markdown);
+  const components = newTabLinks ? NEW_TAB_LINKS : BLOCKED_IMAGES;
   return (
     <div className={styles.renderer}>
-      {disclaimer !== null && (
-        <p role="note" className={`${styles.disclaimer} ${stickyDisclaimer ? styles.sticky : ''}`}>
-          {disclaimer}
-        </p>
+      {disclaimerMd !== null && (
+        <div
+          role="note"
+          className={`${styles.disclaimer} ${stickyDisclaimer ? styles.sticky : ''}`}
+        >
+          <ReactMarkdown
+            rehypePlugins={DISCLAIMER_REHYPE_PLUGINS}
+            urlTransform={markdownUrl}
+            components={components}
+          >
+            {disclaimerMd}
+          </ReactMarkdown>
+        </div>
       )}
       <div className={styles.markdown}>
         <ReactMarkdown
           rehypePlugins={REHYPE_PLUGINS}
           urlTransform={markdownUrl}
-          components={newTabLinks ? NEW_TAB_LINKS : BLOCKED_IMAGES}
+          components={components}
         >
-          {body}
+          {markdown}
         </ReactMarkdown>
       </div>
     </div>

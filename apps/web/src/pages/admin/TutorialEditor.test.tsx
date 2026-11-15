@@ -1,6 +1,5 @@
 import {
   DEFAULT_SITE_CONTENT,
-  DISCLAIMER,
   type AdminPageList,
   type AdminSiteContentResponse,
   type Section,
@@ -61,7 +60,7 @@ const renderFields = (value: WikiDemoSelection, loaded: Load<Section[]>) =>
 const renderForm = (saved: AdminSiteContentResponse) =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <TutorialForm saved={saved} pages={pages} />
+      <TutorialForm saved={saved} pages={pages} disclaimerMd="Edited **demo** disclaimer." />
     </MemoryRouter>,
   );
 
@@ -159,7 +158,7 @@ describe('TutorialForm', () => {
       expect(html.split(placeholder)).toHaveLength(3);
     }
     expect(html).toContain('aria-label="Answer preview"');
-    expect(html).toContain(DISCLAIMER);
+    expect(html).toContain('Edited <strong>demo</strong> disclaimer.');
     expect(html).toContain('Step 4: Answers from the wiki (right sidebar)');
   });
 

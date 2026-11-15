@@ -37,11 +37,15 @@ function Entry({ entry }: { entry: ChatEntry }) {
     case 'status':
       return <div className={styles.note}>{entry.text}</div>;
     case 'message':
-      return <div className={`${styles.bubble} ${styles.reply}`}>{entry.text}</div>;
+      return (
+        <div className={`${styles.bubble} ${styles.reply}`}>
+          <WikiRenderer disclaimerMd={null} markdown={entry.markdown} newTabLinks />
+        </div>
+      );
     case 'markdown':
       return (
         <div className={`${styles.bubble} ${styles.reply}`}>
-          <WikiRenderer markdown={entry.markdown} newTabLinks />
+          <WikiRenderer disclaimerMd={entry.disclaimerMd} markdown={entry.markdown} newTabLinks />
         </div>
       );
     case 'error':

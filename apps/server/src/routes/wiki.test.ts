@@ -51,12 +51,13 @@ describe('GET /api/wiki', () => {
 });
 
 describe('GET /api/wiki/:slug', () => {
-  it('returns a published page with the wiki disclaimer first', async () => {
+  it('returns a published page with the wiki disclaimer', async () => {
     const app = setup();
     const res = await app.inject({ method: 'GET', url: '/api/wiki/sample-severability' });
     const body = wikiPageResponseSchema.parse(res.json());
     expect(body.title).toBe('[SAMPLE] Severability');
-    expect(body.markdown.startsWith(`${WIKI_DISCLAIMER}\n\n`)).toBe(true);
+    expect(body.disclaimerMd).toBe(WIKI_DISCLAIMER);
+    expect(body.markdown).not.toContain(WIKI_DISCLAIMER);
   });
 
   it.each(['sample-governing-law', 'no-such-page', 'Bad%20Slug'])(

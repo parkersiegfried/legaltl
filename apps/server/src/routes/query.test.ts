@@ -12,6 +12,7 @@ import type { InjectOptions } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app';
 import { closeDatabase, type Db } from '../db/client';
+import { saveMessageContent } from '../db/messageContent';
 import { auditExplanations } from '../db/schema';
 import { MockProvider, type MockReply } from '../models/mock';
 import { toModelProviderError } from '../models/provider';
@@ -112,8 +113,9 @@ describe('POST /api/query: router branches end to end', () => {
       },
     });
     if (body.action !== 'wiki') throw new Error('expected wiki');
-    expect(body.wiki.markdown.startsWith(`${WIKI_DISCLAIMER}\n\n`)).toBe(true);
+    expect(body.wiki.disclaimerMd).toBe(WIKI_DISCLAIMER);
     expect(body.wiki.markdown).toContain('## Severability in employment contracts');
+    expect(body.wiki.markdown).not.toContain(WIKI_DISCLAIMER);
     expect(providers.generator.calls).toHaveLength(0);
     expect(auditRows()).toHaveLength(0);
   });
@@ -137,7 +139,8 @@ describe('POST /api/query: router branches end to end', () => {
       requestId: body.requestId,
       action: 'generated',
       generated: {
-        markdown: `${DISCLAIMER}\n\nThis lease explained.`,
+        disclaimerMd: DISCLAIMER,
+        markdown: 'This lease explained.',
         auditId: auditRows()[0]!.id,
       },
     });
@@ -162,7 +165,55 @@ describe('POST /api/query: router branches end to end', () => {
       });
       const body = okBody(await query(payload));
       if (body.action !== 'generated') throw new Error('expected generated');
-      expect(body.generated.markdown).toBe(`${DISCLAIMER}\n\nExplained.`);
+      expect(body.generated).toMatchObject({ disclaimerMd: DISCLAIMER, markdown: 'Explained.' });
+      closeDatabase(db);
+    }
+    db = testDb();
+  });
+});
+
+describe('POST /api/query: admin-edited messages (§10)', () => {
+  const edited = {
+    disclaimerMd: 'Edited **generated** disclaimer.',
+    wikiDisclaimerMd: 'Edited wiki disclaimer.',
+    legalAdviceRedirectMd: 'Edited legal-advice message.',
+    offTopicRedirectMd: 'Edited off-topic message.',
+  };
+
+  it('serves the saved disclaimers and redirect messages', async () => {
+    const cases: [string, string[], (body: QueryResponse) => unknown, string][] = [
+      [
+        'clause',
+        [],
+        (b) => b.action === 'generated' && b.generated.disclaimerMd,
+        edited.disclaimerMd,
+      ],
+      [
+        'general',
+        ['contract_type:lease'],
+        (b) => b.action === 'wiki' && b.wiki.disclaimerMd,
+        edited.wikiDisclaimerMd,
+      ],
+      [
+        'legal_advice',
+        [],
+        (b) => b.action === 'redirect_message' && b.message,
+        edited.legalAdviceRedirectMd,
+      ],
+      [
+        'off_topic',
+        [],
+        (b) => b.action === 'redirect_message' && b.message,
+        edited.offTopicRedirectMd,
+      ],
+    ];
+    for (const [intent, tags, pick, expected] of cases) {
+      const { query } = setup({
+        classifier: [classifierReply(intent, tags)],
+        generator: [{ text: 'Explained.' }],
+      });
+      saveMessageContent(db, edited);
+      expect(pick(okBody(await query(chat('x'))))).toBe(expected);
       closeDatabase(db);
     }
     db = testDb();

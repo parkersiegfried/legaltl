@@ -21,9 +21,10 @@ model settings, the full manual test checklist, troubleshooting, and known limit
 > **What this prototype is, and is not.** It runs on one computer and can only be opened from that
 > computer (it listens on `127.0.0.1`, the computer's own address). There are no user accounts,
 > and it is not meant to be put on the internet. It explains contracts; it does not give legal
-> advice, and it says so. The disclaimers and redirect messages are still placeholders, shown as
+> advice, and it says so. Until the clinic's approved wording is entered in the admin area's
+> **Messages** tab (§3.5), the disclaimers and redirect messages show as placeholders:
 > `[DISCLAIMER]`, `[WIKI_DISCLAIMER]`, `[LEGAL_ADVICE_REDIRECT_MESSAGE]`, and
-> `[OFF_TOPIC_REDIRECT_MESSAGE]`, until the clinic supplies approved wording.
+> `[OFF_TOPIC_REDIRECT_MESSAGE]`.
 
 ---
 
@@ -340,8 +341,8 @@ questions; set it back afterwards.
 ### 3.1 Reading a contract with the translator
 
 **Before you start.** The translator explains what contract language means. It does not tell you
-what to do, and it does not replace advice from a lawyer. Each AI explanation is marked
-`[DISCLAIMER]`, and each wiki page `[WIKI_DISCLAIMER]`. The text of the contract you open is sent
+what to do, and it does not replace advice from a lawyer. Each AI explanation and each wiki
+page is marked with a disclaimer (set in the **Messages** tab, §3.5). The text of the contract you open is sent
 to the AI provider (Anthropic, unless the clinic configured another): the beginning of the
 contract with every question, and the relevant passages for explanations. Follow the clinic's
 rules about which documents may be used.
@@ -444,7 +445,7 @@ the translator.
 
 http://127.0.0.1:5173/wiki lists every published wiki page, grouped by tag (for example under
 _Contract type → Lease_). A page appears under each of its tags; pages without tags are listed
-under "Other pages". Each page starts with `[WIKI_DISCLAIMER]`. Draft pages are never shown.
+under "Other pages". Each page starts with the wiki disclaimer. Draft pages are never shown.
 
 ### 3.3 Writing the wiki (admin area)
 
@@ -544,7 +545,7 @@ Tags are grouped in **dimensions**, such as _Contract type_ and _Clause type_. E
 6. **Page tags**: tick the tags that describe the whole page (see "How a question finds a wiki
    page").
 7. **Markdown**: write the page. The **Preview** next to it shows how it will look, with
-   `[WIKI_DISCLAIMER]` at the top. Useful Markdown:
+   the wiki disclaimer at the top. Useful Markdown:
    - `## Heading` starts a section (see below); `### Heading` a sub-heading inside it;
    - `**bold**`, `_italic_`, `- ` for list items, `1. ` for numbered lists, `> ` for a quotation;
    - `[text](https://…)` for a link. Pictures only show if they are stored on this site, so avoid
@@ -597,9 +598,8 @@ review, and to publish only after the supervisor approves.
 
 - Delete the four "[SAMPLE]" pages and replace the sample tags with the clinic's own vocabulary
   (and do not run `pnpm db:seed` again).
-- Supply the approved wording for the four placeholders (`[DISCLAIMER]`, `[WIKI_DISCLAIMER]`,
-  `[LEGAL_ADVICE_REDIRECT_MESSAGE]`, `[OFF_TOPIC_REDIRECT_MESSAGE]`); a developer puts it in
-  `packages/shared/src/messages.ts`.
+- Enter the approved wording for the two disclaimers and the two redirect messages in the
+  **Messages** tab (§3.5).
 
 #### When a page does not come up
 
@@ -638,6 +638,24 @@ landing page and tutorial show placeholders such as `[LANDING_HEADLINE]`.
 If the step 4 page is later unpublished or deleted, the tutorial skips that demonstration and the
 tab shows a warning until another page is chosen. If its section heading is renamed, the
 demonstration opens the page at the top, and the tab warns too.
+
+### 3.5 Disclaimers and redirect messages
+
+The admin area's **Messages** tab holds four texts that the app adds by itself:
+
+- **Generated explanation disclaimer:** shown above every AI-written explanation, in the chat or
+  the sidebar, and above the tutorial's step 3 answer.
+- **Wiki disclaimer:** shown above every wiki page: in the sidebar, on the public wiki, and in the
+  tutorial's step 4 demonstration.
+- **Legal-advice redirect message:** posted in the chat, instead of an explanation, when a question
+  asks for legal advice (for example "Should I sign this?").
+- **Off-topic redirect message:** posted in the chat when a question is not about contracts.
+
+Each is Markdown (so it can contain **bold** text or a link), with a preview beside it showing it
+as users will see it. None may be left empty. **Save** makes the changes live at once, everywhere,
+for everyone; there is no draft. Until the tab is first saved, the bracketed placeholders show.
+Only the current wording is kept: the audit log does not record which wording a user saw, so keep
+your own record of past versions if the clinic needs one.
 
 The sample contract itself (a fictional consulting agreement) is part of the app's code; ask a
 developer to change it (README, "Landing page and tutorial").
@@ -692,7 +710,7 @@ Errors from the server show a code and a request ID; errors that arise in the br
 | Wiki pages, tags, audit log                      | `data/legaltl.sqlite`                                              |
 | Landing page and tutorial text                   | `data/legaltl.sqlite` (edit it in the admin **Tutorial** tab)      |
 | The tutorial's sample contract                   | `packages/shared/src/sampleContract.ts` (`pnpm tutorial:contract`) |
-| Placeholder texts (disclaimers, redirects)       | `packages/shared/src/messages.ts`                                  |
+| Disclaimers and redirect messages                | `data/legaltl.sqlite` (edit them in the admin **Messages** tab)    |
 | Instructions given to the AI models              | `apps/server/src/prompts/` (versioned files)                       |
 | Logs                                             | The `pnpm dev` terminal only                                       |
 | Technical reference, full test checklist         | `README.md`                                                        |

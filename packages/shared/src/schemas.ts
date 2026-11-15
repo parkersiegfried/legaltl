@@ -124,8 +124,8 @@ export type QueryAction = (typeof QUERY_ACTIONS)[number];
 
 /**
  * 200 response of POST /api/query. Exactly one payload field is present, chosen by `action`.
- * `markdown` already starts with the disclaimer (`WIKI_DISCLAIMER` or `DISCLAIMER`), inserted by
- * code; render it as is.
+ * `disclaimerMd` is the admin-edited wiki or generated disclaimer (§10), inserted by code and shown
+ * above `markdown`. `message` is the admin-edited redirect message, in Markdown.
  */
 export const queryResponseSchema = z.discriminatedUnion('action', [
   z.strictObject({
@@ -135,13 +135,14 @@ export const queryResponseSchema = z.discriminatedUnion('action', [
       slug: z.string(),
       title: z.string(),
       sectionAnchor: z.string().nullable(),
+      disclaimerMd: z.string(),
       markdown: z.string(),
     }),
   }),
   z.strictObject({
     requestId: z.string(),
     action: z.literal('generated'),
-    generated: z.strictObject({ markdown: z.string(), auditId: z.int() }),
+    generated: z.strictObject({ disclaimerMd: z.string(), markdown: z.string(), auditId: z.int() }),
   }),
   z.strictObject({
     requestId: z.string(),
@@ -245,10 +246,11 @@ export const wikiIndexResponseSchema = z.strictObject({
 });
 export type WikiIndexResponse = z.infer<typeof wikiIndexResponseSchema>;
 
-/** GET /api/wiki/:slug. `markdown` already starts with `WIKI_DISCLAIMER`; render it as is. */
+/** GET /api/wiki/:slug. `disclaimerMd` is the wiki disclaimer (§10), shown above `markdown`. */
 export const wikiPageResponseSchema = z.strictObject({
   slug: z.string(),
   title: z.string(),
+  disclaimerMd: z.string(),
   markdown: z.string(),
 });
 export type WikiPageResponse = z.infer<typeof wikiPageResponseSchema>;

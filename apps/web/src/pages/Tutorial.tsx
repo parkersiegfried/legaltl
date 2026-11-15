@@ -373,7 +373,7 @@ export function TutorialRunner({
             {text.title}
           </h2>
           <div id="tutorial-body" className={styles.body}>
-            <WikiRenderer markdown={text.bodyMd} newTabLinks />
+            <WikiRenderer disclaimerMd={null} markdown={text.bodyMd} newTabLinks />
           </div>
           <div className={styles.controls}>
             {step.showReplay && (
