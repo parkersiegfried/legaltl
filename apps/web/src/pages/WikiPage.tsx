@@ -56,7 +56,7 @@ export function WikiPage() {
       {load.status === 'ok' && (
         <article>
           <h1>{load.page.title}</h1>
-          <WikiRenderer markdown={load.page.markdown} />
+          <WikiRenderer disclaimerMd={load.page.disclaimerMd} markdown={load.page.markdown} />
         </article>
       )}
     </main>

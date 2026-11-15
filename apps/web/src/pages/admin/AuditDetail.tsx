@@ -1,4 +1,3 @@
-import { DISCLAIMER, withDisclaimer } from '@legaltl/shared';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { WikiRenderer } from '../../components/WikiRenderer';
@@ -12,13 +11,16 @@ import styles from './Admin.module.css';
 export function AuditDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { state } = useLoad(`audit:${id}`, () => adminApi.auditRecord(Number(id)));
+  const { state } = useLoad(`audit:${id}`, async () => ({
+    record: await adminApi.auditRecord(Number(id)),
+    messages: await adminApi.messages(),
+  }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<UiError | null>(null);
 
   if (state.status === 'loading') return <p>Loading…</p>;
   if (state.status === 'error') return <AdminError error={state.error} />;
-  const record = state.data;
+  const { record, messages } = state.data;
 
   const promote = async () => {
     setBusy(true);
@@ -86,8 +88,9 @@ export function AuditDetail() {
         <pre className={styles.pre}>{record.excerpt}</pre>
       )}
       <h2>Output</h2>
+      <p className={styles.muted}>Shown with the current disclaimer from the Messages tab.</p>
       <div className={styles.preview}>
-        <WikiRenderer markdown={withDisclaimer(DISCLAIMER, record.outputMd)} />
+        <WikiRenderer disclaimerMd={messages.disclaimerMd} markdown={record.outputMd} />
       </div>
       <details>
         <summary>Markdown source</summary>

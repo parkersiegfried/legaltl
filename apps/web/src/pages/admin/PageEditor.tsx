@@ -4,8 +4,6 @@ import {
   pageSlugFromTitle,
   parseSections,
   SCOPES,
-  WIKI_DISCLAIMER,
-  withDisclaimer,
   type AdminPage,
   type AdminVocabulary,
   type PageInput,
@@ -38,10 +36,18 @@ export function PageEditor() {
   const { state } = useLoad(`editor:${id ?? 'new'}`, async () => ({
     vocabulary: await adminApi.vocabulary(),
     page: pageId === null ? null : await adminApi.page(pageId),
+    messages: await adminApi.messages(),
   }));
   if (state.status === 'loading') return <p>Loading…</p>;
   if (state.status === 'error') return <AdminError error={state.error} />;
-  return <EditorForm key={id ?? 'new'} page={state.data.page} vocabulary={state.data.vocabulary} />;
+  return (
+    <EditorForm
+      key={id ?? 'new'}
+      page={state.data.page}
+      vocabulary={state.data.vocabulary}
+      wikiDisclaimerMd={state.data.messages.wikiDisclaimerMd}
+    />
+  );
 }
 
 /** Drop empty lists so the saved section tags are exactly the tagged anchors. */
@@ -74,9 +80,12 @@ interface EditorLocationState {
 export function EditorForm({
   page: loaded,
   vocabulary,
+  wikiDisclaimerMd,
 }: {
   page: AdminPage | null;
   vocabulary: AdminVocabulary;
+  /** The current wiki disclaimer (§10), shown above the preview as readers see it. */
+  wikiDisclaimerMd: string;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -337,7 +346,7 @@ export function EditorForm({
             <h2>Preview</h2>
             <div className={styles.preview}>
               <h1>{form.title || 'Untitled'}</h1>
-              <WikiRenderer markdown={withDisclaimer(WIKI_DISCLAIMER, form.bodyMd)} />
+              <WikiRenderer disclaimerMd={wikiDisclaimerMd} markdown={form.bodyMd} />
             </div>
           </div>
         </div>

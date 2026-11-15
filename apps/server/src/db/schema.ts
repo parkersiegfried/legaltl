@@ -162,3 +162,19 @@ export const siteContent = sqliteTable(
   },
   (t) => [check('site_content_single_row', sql`${t.id} = 1`)],
 );
+
+// --- Disclaimers and redirect messages (§10) ---
+
+/** A single row (id 1): the admin-edited `MessageContent` as JSON. No row means the defaults. */
+export const messageContent = sqliteTable(
+  'message_content',
+  {
+    id: integer('id').primaryKey(),
+    contentJson: text('content_json').notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date())
+      .$onUpdateFn(() => new Date()),
+  },
+  (t) => [check('message_content_single_row', sql`${t.id} = 1`)],
+);

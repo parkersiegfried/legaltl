@@ -1,13 +1,8 @@
-import {
-  pageSlugSchema,
-  WIKI_DISCLAIMER,
-  withDisclaimer,
-  type WikiIndexResponse,
-  type WikiPageResponse,
-} from '@legaltl/shared';
+import { pageSlugSchema, type WikiIndexResponse, type WikiPageResponse } from '@legaltl/shared';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../db/client';
+import { loadMessageContent } from '../db/messageContent';
 import { loadPublishedPage, loadWikiIndex } from '../db/wikiIndex';
 import { NotFoundError } from '../errors';
 
@@ -28,7 +23,8 @@ export const wikiRoutes: FastifyPluginAsync<WikiRoutesOptions> = async (app, { d
     return {
       slug: page.slug,
       title: page.title,
-      markdown: withDisclaimer(WIKI_DISCLAIMER, page.bodyMd),
+      disclaimerMd: loadMessageContent(db).wikiDisclaimerMd,
+      markdown: page.bodyMd,
     };
   });
 };

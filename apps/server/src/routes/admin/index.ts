@@ -3,6 +3,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { Db } from '../../db/client';
 import { adminAuditRoutes } from './audit';
 import { adminAuthRoutes, AdminSessions, type AdminSecrets } from './auth';
+import { adminMessageRoutes } from './messages';
 import { adminPageRoutes } from './pages';
 import { adminSiteContentRoutes } from './siteContent';
 import { adminVocabularyRoutes } from './vocabulary';
@@ -26,5 +27,6 @@ export const adminRoutes: FastifyPluginAsync<AdminRoutesOptions> = async (app, {
     await protectedApp.register(adminPageRoutes, { db });
     await protectedApp.register(adminAuditRoutes, { db });
     await protectedApp.register(adminSiteContentRoutes, { db });
+    await protectedApp.register(adminMessageRoutes, { db });
   });
 };

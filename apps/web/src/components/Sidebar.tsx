@@ -71,7 +71,12 @@ export function Sidebar({ content, open, onToggle }: SidebarProps) {
               </p>
             )}
           >
-            <WikiRenderer markdown={content.markdown} stickyDisclaimer newTabLinks />
+            <WikiRenderer
+              disclaimerMd={content.disclaimerMd}
+              markdown={content.markdown}
+              stickyDisclaimer
+              newTabLinks
+            />
           </ErrorBoundary>
         ) : (
           <p className={styles.empty}>

@@ -21,14 +21,15 @@ const steps = (count = 5) =>
 
 const demo = (wiki = true): TutorialDemo => ({
   steps: steps(),
-  generatedDemo: { question: 'What is this?', markdown: `${DISCLAIMER}\n\nAn answer.` },
+  generatedDemo: { question: 'What is this?', disclaimerMd: DISCLAIMER, markdown: 'An answer.' },
   wikiDemo: wiki
     ? {
         question: 'What is severability?',
         slug: 'severability',
         title: 'Severability',
         sectionAnchor: 'in-employment',
-        markdown: `${WIKI_DISCLAIMER}\n\nPage.`,
+        disclaimerMd: WIKI_DISCLAIMER,
+        markdown: 'Page.',
       }
     : null,
 });
@@ -152,7 +153,7 @@ describe('stepFrames', () => {
       selectedWords: 0,
       chat: [
         { id: 1, kind: 'user', text: 'What is this?' },
-        { id: 2, kind: 'markdown', markdown: `${DISCLAIMER}\n\nAn answer.` },
+        { id: 2, kind: 'markdown', disclaimerMd: DISCLAIMER, markdown: 'An answer.' },
       ],
     });
   });
@@ -171,7 +172,8 @@ describe('stepFrames', () => {
       kind: 'wiki',
       slug: 'severability',
       sectionAnchor: 'in-employment',
-      markdown: `${WIKI_DISCLAIMER}\n\nPage.`,
+      disclaimerMd: WIKI_DISCLAIMER,
+      markdown: 'Page.',
     });
   });
 
@@ -198,7 +200,10 @@ describe('stepFrames', () => {
   });
 
   it('typing a very long question stays short', () => {
-    const long = { ...demo(), generatedDemo: { question: 'x'.repeat(500), markdown: 'A' } };
+    const long = {
+      ...demo(),
+      generatedDemo: { question: 'x'.repeat(500), disclaimerMd: 'D', markdown: 'A' },
+    };
     const total = stepFrames('chat', long, motion).reduce((ms, f) => ms + f.afterMs, 0);
     expect(total).toBeLessThan(5000);
   });

@@ -1,6 +1,7 @@
 export * from './admin';
 export * from './config';
 export * from './matcher';
+export * from './messageContent';
 export * from './messages';
 export * from './router';
 export * from './sampleContract';

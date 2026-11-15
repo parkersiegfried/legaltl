@@ -15,6 +15,13 @@
       "when": 1793740512926,
       "tag": "0001_site_content",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1793749594397,
+      "tag": "0002_message_content",
+      "breakpoints": true
     }
   ]
 }

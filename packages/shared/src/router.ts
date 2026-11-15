@@ -1,5 +1,5 @@
 import { matchWiki, type MatchablePage, type MatchLogger, type WikiMatch } from './matcher';
-import { LEGAL_ADVICE_REDIRECT_MESSAGE, OFF_TOPIC_REDIRECT_MESSAGE } from './messages';
+import type { RedirectReason } from './messageContent';
 import type { Intent, Scope } from './schemas';
 
 export interface RouteInput {
@@ -10,7 +10,7 @@ export interface RouteInput {
 
 export type RouteDecision =
   | { action: 'rickroll'; url: string }
-  | { action: 'redirect_message'; message: string }
+  | { action: 'redirect_message'; reason: RedirectReason }
   | { action: 'wiki'; match: WikiMatch }
   | { action: 'generated'; scope: Scope };
 
@@ -20,7 +20,10 @@ export interface RouteOptions {
   log?: MatchLogger;
 }
 
-/** Map a classification to an action (§5.3). General and clause requests go to the matcher. */
+/**
+ * Map a classification to an action (§5.3). General and clause requests go to the matcher. A
+ * redirect names its reason; the caller posts the admin-edited message for it (§10).
+ */
 export function route(
   input: RouteInput,
   pages: readonly MatchablePage[],
@@ -30,9 +33,9 @@ export function route(
     case 'injection':
       return { action: 'rickroll', url: options.rickrollUrl };
     case 'legal_advice':
-      return { action: 'redirect_message', message: LEGAL_ADVICE_REDIRECT_MESSAGE };
+      return { action: 'redirect_message', reason: 'legal_advice' };
     case 'off_topic':
-      return { action: 'redirect_message', message: OFF_TOPIC_REDIRECT_MESSAGE };
+      return { action: 'redirect_message', reason: 'off_topic' };
     case 'general':
     case 'clause': {
       const scope = input.intent;

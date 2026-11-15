@@ -13,7 +13,7 @@ export function LandingView({ landing }: { landing: LandingContent }) {
       <h1 className={styles.headline}>{landing.headline}</h1>
       {landing.introMd.trim() && (
         <div className={styles.intro}>
-          <WikiRenderer markdown={landing.introMd} />
+          <WikiRenderer disclaimerMd={null} markdown={landing.introMd} />
         </div>
       )}
       <div className={styles.actions}>
@@ -26,7 +26,7 @@ export function LandingView({ landing }: { landing: LandingContent }) {
       </div>
       {landing.footerMd.trim() && (
         <footer className={styles.footer}>
-          <WikiRenderer markdown={landing.footerMd} />
+          <WikiRenderer disclaimerMd={null} markdown={landing.footerMd} />
         </footer>
       )}
     </>
