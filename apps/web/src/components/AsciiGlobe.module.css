@@ -1,11 +1,10 @@
 /*
- * The globe (§13.4) is fixed to the bottom-right corner of the window and runs off it: only about
- * its top third and left two thirds are on screen. --globe-size is its full diameter; one line of
- * text is 1/150 of it (GLOBE_ROWS in AsciiGlobe.tsx).
+ * The globe (§13.4) is fixed to the bottom-right corner of the window and runs off it: its top is
+ * a third of the way down, so it fills the bottom two thirds of the window, and its left two
+ * thirds are on screen. --globe-size (its full diameter) and --globe-top are in index.css; one
+ * line of text is 1/150 of the diameter (GLOBE_ROWS in AsciiGlobe.tsx).
  */
 .globe {
-  --globe-size: min(92vw, 150vh);
-
   position: fixed;
   inset: 0;
   z-index: 0;
@@ -17,7 +16,7 @@
 .frame {
   position: absolute;
   left: calc(100% - var(--globe-size) * 2 / 3);
-  top: calc(100% - var(--globe-size) / 3);
+  top: var(--globe-top);
   margin: 0;
   font-family: var(--font-mono);
   font-size: calc(var(--globe-size) / 150);
@@ -37,7 +36,7 @@
 .hint {
   position: absolute;
   right: 1.5rem;
-  top: calc(100% - var(--globe-size) / 3 - 1.75rem);
+  top: calc(var(--globe-top) - 1.75rem);
   font-family: var(--font-type);
   font-size: 0.875rem;
   color: var(--muted);

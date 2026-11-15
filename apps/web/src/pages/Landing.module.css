@@ -75,8 +75,14 @@
   color: var(--paper);
 }
 
+/*
+ * The disclaimer sits beside the globe, never over it: its lines end short of the globe's left
+ * edge (2/3 of --globe-size in from the right of the window; 100% is the page's content width,
+ * centred in the window), and at most at the intro's measure.
+ */
 .footer {
-  margin-top: 4rem;
+  max-width: min(34rem, max(18rem, calc((100vw + 100%) / 2 - var(--globe-size) * 2 / 3 - 2rem)));
+  margin-top: 3rem;
   border-top: 1px solid var(--line);
   padding-top: 1rem;
   color: var(--muted);

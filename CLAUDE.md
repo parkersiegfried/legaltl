@@ -504,7 +504,8 @@ The look is adapted from softglossary.space (typographic, minimal). It is applie
 ### 13.4 Landing globe
 
 - The landing page shows a large, fine-grained ASCII-art globe that spins slowly and can be dragged to rotate it.
-- It is fixed to the bottom-right corner of the window and runs off it: about its top third and left two thirds are on screen. The page's text and buttons sit in front of it.
+- It is fixed to the bottom-right corner of the window and runs off it: its top is a third of the way down the window, so it fills about the bottom two thirds of the screen's height, and its left two thirds are on screen. The page's text and buttons sit in front of it.
+- The landing footer (the legal-advice disclaimer) is set beside the globe, its lines ending short of the globe's left edge, so the globe never runs under it.
 - Coastlines come from public-domain Natural Earth data, embedded as a half-degree bitmap.
 - It is decorative, so it is hidden from screen readers.
 - With `prefers-reduced-motion`, it does not spin on its own but can still be dragged.

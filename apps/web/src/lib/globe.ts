@@ -44,6 +44,22 @@ export interface GlobeFrameOptions {
   isLand?: (latDeg: number, lonDeg: number) => boolean;
 }
 
+/**
+ * How many of the globe's `rows` lines to draw when `visiblePx` of its height is on screen and
+ * one line is `linePx` tall: enough to reach the bottom of the window, plus one to spare for
+ * rounding, and never more than the whole globe (§13.4). With no size yet (before layout, or in
+ * tests), `fallback` lines.
+ */
+export function visibleGlobeRows(
+  rows: number,
+  visiblePx: number,
+  linePx: number,
+  fallback: number,
+): number {
+  if (!(visiblePx > 0) || !(linePx > 0)) return Math.min(rows, fallback);
+  return Math.min(rows, Math.ceil(visiblePx / linePx) + 1);
+}
+
 /** IBM Plex Mono at line-height 1: cells are 0.6em wide and 1em tall. */
 export const MONO_ASPECT = 1 / 0.6;
 

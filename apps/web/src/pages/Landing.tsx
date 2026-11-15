@@ -58,7 +58,7 @@ export function LandingView({ landing }: { landing: LandingContent }) {
         <Headline text={landing.headline} />
         {landing.introMd.trim() && (
           <div className={styles.intro}>
-            <WikiRenderer markdown={landing.introMd} />
+            <WikiRenderer disclaimerMd={null} markdown={landing.introMd} />
           </div>
         )}
         <div className={styles.actions}>

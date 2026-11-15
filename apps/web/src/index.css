@@ -22,6 +22,13 @@
   --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
   /* Typewriter-style, in normal case: buttons, tabs, and the labels atop pop-ups. */
   --font-type: 'Courier Prime', 'Courier New', Courier, monospace;
+  /*
+   * The landing globe (§13.4), shared by AsciiGlobe and the landing footer, which stays clear of
+   * it: its full diameter, and where its top edge sits in the window (a third of the way down, so
+   * it fills the bottom two thirds).
+   */
+  --globe-size: min(92vw, 150vh);
+  --globe-top: calc(100% / 3);
 }
 
 html,
