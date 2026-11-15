@@ -256,8 +256,10 @@ variables in `apps/web/src/index.css`.
 - **Wiki pages** number their `##` sections "(1)", "(2)"… with CSS counters, so the headings'
   text and anchors (and the matcher's section links) are unchanged.
 - **The globe** (`AsciiGlobe`, `lib/globe.ts`) is 150 lines across, fixed to the window's
-  bottom-right corner so that about its top third and left two thirds show; only that part is
-  drawn. Its sizing is `--globe-size` in `AsciiGlobe.module.css`. It is drawn from
+  bottom-right corner with its top a third of the way down, so it fills the bottom two thirds of
+  the window and its left two thirds show; only that part is drawn, measured again when the
+  window resizes. Its sizing is `--globe-size` and `--globe-top` in `apps/web/src/index.css`; the
+  landing footer uses them too, so its lines end short of the globe. It is drawn from
   `lib/worldMask.ts`, a half-degree land bitmap made once from Natural Earth's public-domain 1:50m
   land data (via `world-atlas` 2.0.2; not a dependency). It turns once a minute; with reduced
   motion it only moves while dragged.
@@ -431,8 +433,10 @@ questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
       on the landing page. Set a third button (e.g. "Browse the wiki", `/wiki`): it appears after
       the other two and opens /wiki; with an `https://` link it opens a new tab. Saving a label
       without a link (or `javascript:…`) is refused with a warning; clearing both hides it.
-- [ ] The landing page's globe runs off the bottom-right corner (about its top third and left
-      two thirds show) behind the text, without scrollbars. It turns slowly; dragging it turns and
+- [ ] The landing page's globe runs off the bottom-right corner (its top a third of the way
+      down, filling the bottom two thirds; its left two thirds show) behind the text, without
+      scrollbars, and reaches the bottom of the window as it is resized. The footer disclaimer's
+      lines end before the globe. It turns slowly; dragging it turns and
       tips it, and the buttons over it still work. With reduce motion on,
       it stands still until dragged.
 - [ ] /tutorial opens the sample contract with step 1 centred over a dimmed screen; Next has the

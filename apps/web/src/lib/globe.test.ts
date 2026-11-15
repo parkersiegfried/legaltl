@@ -6,6 +6,7 @@ import {
   MAX_TILT,
   renderGlobe,
   SPIN_RADIANS_PER_MS,
+  visibleGlobeRows,
 } from './globe';
 import { isLand } from './worldMask';
 
@@ -124,5 +125,22 @@ describe('dragView', () => {
   it('ignores a globe with no size yet', () => {
     const view = { rotation: 1, tilt: 0.2 };
     expect(dragView(view, 10, 10, 0)).toBe(view);
+  });
+});
+
+describe('visibleGlobeRows', () => {
+  it('draws down to the bottom of the window, plus one line for rounding', () => {
+    // 600px of a globe whose lines are 8.8px tall: 68.2 lines, so 69, plus one.
+    expect(visibleGlobeRows(150, 600, 8.8, 76)).toBe(70);
+  });
+
+  it('never draws more than the whole globe', () => {
+    expect(visibleGlobeRows(150, 5000, 4, 76)).toBe(150);
+  });
+
+  it('falls back before layout gives it a size', () => {
+    expect(visibleGlobeRows(150, 0, 8.8, 76)).toBe(76);
+    expect(visibleGlobeRows(150, 600, 0, 76)).toBe(76);
+    expect(visibleGlobeRows(150, Number.NaN, 8.8, 200)).toBe(150);
   });
 });
