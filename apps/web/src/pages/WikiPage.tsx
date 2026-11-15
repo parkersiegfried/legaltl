@@ -2,6 +2,7 @@ import type { WikiPageResponse } from '@legaltl/shared';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ErrorNotice } from '../components/ErrorNotice';
+import { TopBar } from '../components/TopBar';
 import { WikiRenderer } from '../components/WikiRenderer';
 import { api, UiError } from '../lib/api';
 import styles from './Wiki.module.css';
@@ -46,19 +47,21 @@ export function WikiPage() {
   }, [load.status, slug]);
 
   return (
-    <main className={styles.page}>
-      <nav className={styles.crumbs}>
-        <Link to="/">Home</Link>
-        <Link to="/wiki">← All pages</Link>
-      </nav>
-      {load.status === 'loading' && <p>Loading…</p>}
-      {load.status === 'error' && <ErrorNotice error={load.error} />}
-      {load.status === 'ok' && (
-        <article>
-          <h1>{load.page.title}</h1>
-          <WikiRenderer markdown={load.page.markdown} />
-        </article>
-      )}
-    </main>
+    <>
+      <TopBar />
+      <main className={styles.page}>
+        <nav className={styles.crumbs}>
+          <Link to="/wiki">← All pages</Link>
+        </nav>
+        {load.status === 'loading' && <p>Loading…</p>}
+        {load.status === 'error' && <ErrorNotice error={load.error} />}
+        {load.status === 'ok' && (
+          <article>
+            <h1>{load.page.title}</h1>
+            <WikiRenderer markdown={load.page.markdown} />
+          </article>
+        )}
+      </main>
+    </>
   );
 }

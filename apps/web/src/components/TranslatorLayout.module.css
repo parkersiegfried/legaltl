@@ -1,11 +1,17 @@
 .layout {
   display: grid;
-  grid-template-columns: minmax(130px, 11rem) minmax(0, 1fr) minmax(200px, 17.5rem);
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100vh;
 }
 
+.main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 17.5rem);
+  min-height: 0;
+}
+
 .sidebarCollapsed {
-  grid-template-columns: minmax(130px, 11rem) minmax(0, 1fr) 2.5rem;
+  grid-template-columns: minmax(0, 1fr) 2.5rem;
 }
 
 /*
@@ -14,11 +20,19 @@
  * collapsed sidebar's toggle.
  */
 @media (max-width: 800px) {
-  .layout,
+  .main,
   .sidebarCollapsed {
-    /* Fixed per width, so the overlay can stop at the chat column (Sidebar.module.css). */
-    --chat-width: clamp(140px, 22vw, 11rem);
-
-    grid-template-columns: var(--chat-width) minmax(0, 1fr) 2.5rem;
+    grid-template-columns: minmax(0, 1fr) 2.5rem;
   }
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

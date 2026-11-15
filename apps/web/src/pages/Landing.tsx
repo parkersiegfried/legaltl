@@ -1,6 +1,7 @@
 import { isExternalButtonLink, type LandingContent } from '@legaltl/shared';
 import { Link } from 'react-router';
 import { ErrorNotice } from '../components/ErrorNotice';
+import { TopBar } from '../components/TopBar';
 import { WikiRenderer } from '../components/WikiRenderer';
 import { api } from '../lib/api';
 import { useLoad } from '../lib/useLoad';
@@ -58,20 +59,23 @@ export function LandingView({ landing }: { landing: LandingContent }) {
 export function Landing() {
   const { state, reload } = useLoad('site-content', () => api.siteContent());
   return (
-    <main className={styles.page}>
-      {state.status === 'loading' && <p className={styles.muted}>Loading…</p>}
-      {state.status === 'error' && (
-        <>
-          <ErrorNotice error={state.error} />
-          <p>
-            <button type="button" onClick={reload}>
-              Try again
-            </button>{' '}
-            or <Link to="/translate">open the translator</Link>.
-          </p>
-        </>
-      )}
-      {state.status === 'ok' && <LandingView landing={state.data.landing} />}
-    </main>
+    <>
+      <TopBar />
+      <main className={styles.page}>
+        {state.status === 'loading' && <p className={styles.muted}>Loading…</p>}
+        {state.status === 'error' && (
+          <>
+            <ErrorNotice error={state.error} />
+            <p>
+              <button type="button" onClick={reload}>
+                Try again
+              </button>{' '}
+              or <Link to="/translate">open the translator</Link>.
+            </p>
+          </>
+        )}
+        {state.status === 'ok' && <LandingView landing={state.data.landing} />}
+      </main>
+    </>
   );
 }

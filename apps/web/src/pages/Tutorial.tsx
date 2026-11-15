@@ -8,6 +8,7 @@ import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ErrorNotice } from '../components/ErrorNotice';
 import { MockWikiView } from '../components/MockWikiView';
+import { TopBar } from '../components/TopBar';
 import type { ViewerDocument } from '../components/DocumentViewer';
 import { markerPosition, SelectionMarker } from '../components/SelectionPopover';
 import { TranslatorLayout } from '../components/TranslatorLayout';
@@ -68,26 +69,34 @@ export function Tutorial() {
         : null;
   if (failed) {
     return (
-      <main className={styles.message}>
-        <h1>The tutorial could not start</h1>
-        <ErrorNotice error={failed} />
-        <p>
-          <button
-            type="button"
-            onClick={() => {
-              content.reload();
-              contract.reload();
-            }}
-          >
-            Try again
-          </button>{' '}
-          or <Link to="/translate">open the translator</Link>.
-        </p>
-      </main>
+      <>
+        <TopBar />
+        <main className={styles.message}>
+          <h1>The tutorial could not start</h1>
+          <ErrorNotice error={failed} />
+          <p>
+            <button
+              type="button"
+              onClick={() => {
+                content.reload();
+                contract.reload();
+              }}
+            >
+              Try again
+            </button>{' '}
+            or <Link to="/translate">open the translator</Link>.
+          </p>
+        </main>
+      </>
     );
   }
   if (content.state.status !== 'ok' || contract.state.status !== 'ok') {
-    return <p className={styles.message}>Loading the tutorial…</p>;
+    return (
+      <>
+        <TopBar />
+        <p className={styles.message}>Loading the tutorial…</p>
+      </>
+    );
   }
   return (
     <TutorialRunner
@@ -306,8 +315,11 @@ export function TutorialRunner({
             pending: scene.pending,
             onSend: noop,
             onFiles: noop,
+            open: scene.chatOpen,
+            onToggle: noop,
             demoDraft: scene.draft,
           }}
+          topBar={{ onFiles: noop, filesDisabled: true }}
           viewer={{
             state: { status: 'ready', document: sampleDocument },
             explainBusy: false,

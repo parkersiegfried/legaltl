@@ -2,6 +2,7 @@ import type { WikiIndexResponse } from '@legaltl/shared';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ErrorNotice } from '../components/ErrorNotice';
+import { TopBar } from '../components/TopBar';
 import { api, UiError } from '../lib/api';
 import styles from './Wiki.module.css';
 
@@ -72,14 +73,14 @@ export function WikiIndex() {
   }, []);
 
   return (
-    <main className={styles.page}>
-      <nav className={styles.crumbs}>
-        <Link to="/">Home</Link>
-      </nav>
-      <h1>Wiki</h1>
-      {load.status === 'loading' && <p>Loading…</p>}
-      {load.status === 'error' && <ErrorNotice error={load.error} />}
-      {load.status === 'ok' && <WikiIndexList index={load.index} />}
-    </main>
+    <>
+      <TopBar />
+      <main className={styles.page}>
+        <h1>Wiki</h1>
+        {load.status === 'loading' && <p>Loading…</p>}
+        {load.status === 'error' && <ErrorNotice error={load.error} />}
+        {load.status === 'ok' && <WikiIndexList index={load.index} />}
+      </main>
+    </>
   );
 }

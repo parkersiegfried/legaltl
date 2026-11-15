@@ -88,7 +88,7 @@ Student attorneys author the wiki pages in Markdown through an admin interface. 
 - Wiki matches open in the sidebar, with a short chat note such as "Opened: Severability."
 - Generated explanations are answered in the chat.
 - Redirect messages go to the chat.
-- If the chat window is collapsed when a new chat entry arrives, it opens (§13.2).
+- If the chat window is collapsed when an answer, a redirect message, or an error arrives in the chat, it opens (§13.2).
 
 ### 3.4 Session end
 
@@ -472,7 +472,7 @@ These are defined once, in `packages/shared/src/messages.ts`, as exported consta
 - **Open/collapsed rules:**
   - it starts open when no document is loaded
   - it collapses whenever a document is opened (including a replacement)
-  - if collapsed, it opens whenever a new entry appears in the chat (an answer, a redirect, an "Opened: …" note, or an error)
+  - if collapsed, it opens when an answer, a redirect message, or an error appears in the chat; other entries (such as "Opened: …" notes and status lines) leave it collapsed
 - Opening and collapsing use a subtle animation, skipped with `prefers-reduced-motion`.
 - While open, it accepts file drops like the viewer.
 
