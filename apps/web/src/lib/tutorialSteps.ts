@@ -10,7 +10,7 @@ import { routeResult, type SidebarContent } from './routeResult';
 export const TUTORIAL_STEP_NAMES: Record<TutorialStepKey, string> = {
   welcome: 'Welcome',
   contract: 'Contract and highlighting',
-  chat: 'Questions (left sidebar)',
+  chat: 'Questions (chat window)',
   sidebar: 'Answers from the wiki (right sidebar)',
   wiki: 'The wiki',
 };
@@ -100,6 +100,11 @@ export type TutorialArea = 'chat' | 'viewer' | 'sidebar' | 'wiki';
 export interface Scene {
   /** The area left undimmed; null dims the whole screen. */
   spotlight: TutorialArea | null;
+  /**
+   * The chat window is open (§13.2). Collapsed in steps 1–2, since the sample contract is open,
+   * and opened at the start of step 3 (§12.3).
+   */
+  chatOpen: boolean;
   chat: ChatEntry[];
   /** Text in the chat's question box. */
   draft: string;
@@ -122,6 +127,7 @@ export interface Frame {
 
 export const BASE_SCENE: Scene = {
   spotlight: null,
+  chatOpen: false,
   chat: [],
   draft: '',
   pending: false,
@@ -193,7 +199,7 @@ function contractFrames(clauseWords: number): Frame[] {
 }
 
 function chatFrames(demo: TutorialDemo): Frame[] {
-  const start: Scene = { ...BASE_SCENE, spotlight: 'chat' };
+  const start: Scene = { ...BASE_SCENE, spotlight: 'chat', chatOpen: true };
   const { frames, sent } = askFrames(start, demo.generatedDemo.question);
   // The same display rules as a real answer to a chat question (§5.4): in the chat.
   const answer = routeResult(

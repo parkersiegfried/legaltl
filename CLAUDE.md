@@ -32,11 +32,12 @@ Student attorneys author the wiki pages in Markdown through an admin interface. 
 **In scope (prototype):**
 
 - **Document viewer:** .docx and text-layer PDF, with highlight → one-second wait → classify.
-- **Chat panel:** typed input, plus drag-and-drop upload.
+- **Chat window:** a collapsible floating window (§13.2) with typed input, plus drag-and-drop upload.
 - **Right sidebar:** shows a wiki page, scrolled to the matched section, or a generated explanation.
 - **Classifier + router + generator pipeline,** with both models swappable by config.
 - **Public wiki:** read-only browse at `/wiki`.
 - **Landing page and tutorial** (§12): a landing page at `/`, with the translator at `/translate` and a scripted, animated tutorial at `/tutorial`.
+- **Site tabs and visual style** (§13): folder tabs across all public pages, and a typographic, minimal look.
 - **Admin:**
   - shared-password login
   - tag vocabulary manager
@@ -66,7 +67,7 @@ Student attorneys author the wiki pages in Markdown through an admin interface. 
 
 ### 3.1 Upload
 
-- The user drags a file onto the chat panel or viewer, or uses a file picker.
+- The user drags a file onto the viewer or the open chat window, or uses the file picker in the top bar (§13.1).
 - The client renders the file locally from the `File` object. The server separately validates it and extracts text into the session.
 - The server rejects the file with a clear message if it is:
   - the wrong type
@@ -88,6 +89,7 @@ Student attorneys author the wiki pages in Markdown through an admin interface. 
 - Wiki matches open in the sidebar, with a short chat note such as "Opened: Severability."
 - Generated explanations are answered in the chat.
 - Redirect messages go to the chat.
+- If the chat window is collapsed when an answer, a redirect message, or an error arrives in the chat, it opens (§13.2).
 
 ### 3.4 Session end
 
@@ -99,7 +101,7 @@ Student attorneys author the wiki pages in Markdown through an admin interface. 
 ```
 Browser (React)
  ├─ DocumentViewer (pdf.js text layer | docx→HTML)  ──highlight──┐
- ├─ ChatPanel (typed queries, drag-drop upload)       ──text─────┤
+ ├─ ChatPanel (floating window: queries, drag-drop)   ──text─────┤
  └─ Sidebar (wiki markdown | generated explanation)              │
                                                                  ▼
 Server (Fastify, 127.0.0.1 only)                     POST /api/query
@@ -387,7 +389,7 @@ server:     { host: 127.0.0.1, port: 8787 }
   - `/wiki`: index of published pages grouped by dimension → tag
   - `/wiki/:slug`: the full page with the wiki disclaimer (§10)
   - the sidebar uses the same renderer: `react-markdown` + `rehype-slug` + `rehype-sanitize`
-  - each wiki view has a "Home" link to the landing page (§12.1)
+  - each wiki view has the site tabs (§12.1)
 
 ## 10. Disclaimers and redirect messages (admin-edited)
 
@@ -419,12 +421,16 @@ Rules:
 ### 12.1 Routes and links
 
 - `/`: the landing page. `/translate`: the translator (previously at `/`). `/tutorial`: the tutorial.
-- The translator and the public wiki pages each have a "Home" link to `/`. The translator has no link to the tutorial.
+- Every public page (the landing page, translator, tutorial, `/wiki` and `/wiki/:slug`) shows the same row of folder tabs in its top bar: **Home** (`/`), **Translator** (`/translate`), **Tutorial** (`/tutorial`), **Wiki** (`/wiki`). The current page's tab is marked active; a wiki page view marks Wiki. The tabs replace the earlier "Home" links. Admin pages do not show them.
+- In the tutorial, the tabs are part of the dimmed screen and cannot be clicked; Skip/Exit leaves the tutorial.
 
 ### 12.2 Landing page
 
-- A headline, an intro (Markdown), two buttons ("Open translator" → `/translate`, "Start tutorial" → `/tutorial`), and a footer (Markdown).
-- All five are admin-editable (§12.5).
+- A headline, an intro (Markdown), two or three buttons, a footer (Markdown), and the ASCII globe (§13.4).
+  - "Open translator" → `/translate` and "Start tutorial" → `/tutorial`.
+  - An optional third button with an admin-set label and link. It is hidden until both are set; saving only one of the two is rejected. The link must be an app path starting with `/` (but not `//`) or an `http://` / `https://` URL; anything else is rejected on save. External links open in a new tab. It has the same style as the other two buttons.
+- The headline is plain text, except that `*text*` marks words shown in the italic serif accent face (§13.3).
+- The headline, intro, button labels, third button's link, and footer are admin-editable (§12.5).
 
 ### 12.3 Tutorial
 
@@ -438,8 +444,8 @@ Rules:
 |---|---|---|---|
 | 1 | Welcome | none (whole screen dimmed, centred box) | none |
 | 2 | Contract & highlighting | viewer | a selection grows across the sample clause, then the "…" marker appears; it stops there |
-| 3 | Left sidebar (chat) | chat | the generated-demo question is typed; its answer appears in chat with the generated disclaimer |
-| 4 | Right sidebar (wiki) | chat, then sidebar | the wiki-demo question is typed; the chat note "Opened: <title>" appears; the sidebar opens the chosen page with the wiki disclaimer, scrolled to the chosen section |
+| 3 | Chat window | chat | the chat window opens (it is collapsed in steps 1–2, since a document is open); the generated-demo question is typed; its answer appears in chat with `[DISCLAIMER]` |
+| 4 | Right sidebar (wiki) | chat, then sidebar | the wiki-demo question is typed; the chat note "Opened: <title>" appears; the sidebar opens the chosen page with `[WIKI_DISCLAIMER]`, scrolled to the chosen section |
 | 5 | The wiki | a mock wiki view | the live published wiki index (dimension → tag), shown in place and not clickable |
 
 - Demo answers carry the same code-inserted disclaimers as real answers (§5.4). The disclaimers are edited in the Messages tab (§10), not here.
@@ -452,15 +458,56 @@ Rules:
 
 ### 12.5 Admin: Tutorial tab
 
-- Editable: the landing headline, intro, both button labels and footer; each step's title and Markdown body; the generated demo's question and answer; the wiki demo's question, page and optional section.
+- Editable: the landing headline, intro, button labels, the third button's link, and footer; each step's title and Markdown body; the generated demo's question and answer; the wiki demo's question, page and optional section.
 - Markdown fields have a live preview. The page picker lists published pages; the section picker lists the chosen page's H2 headings.
 - One shared copy, live on save; no draft/publish. Saving requires the chosen page to be published and the section (if any) to exist.
-- Until an admin saves, bracketed placeholders are served (e.g. `[LANDING_HEADLINE]`, `[TUTORIAL_STEP_1_TITLE]`), defined in `packages/shared/src/messages.ts`.
+- Until an admin saves, bracketed placeholders are served (e.g. `[LANDING_HEADLINE]`, `[TUTORIAL_STEP_1_TITLE]`), defined in `packages/shared/src/messages.ts`. The third button's label and link are the exception: they start empty, so the button is hidden.
 
 ### 12.6 Motion and screen size
 
 - With `prefers-reduced-motion`, animations are skipped and each step shows its end state; Replay is hidden.
 - No special narrow-screen handling. The tutorial reuses the translator's layout, so it inherits the translator's existing ≤ 800 px behaviour, but nothing is designed or tested for narrow screens.
+
+## 13. Layout & visual style
+
+### 13.1 Top bar
+
+- Every public page has a top bar with the site tabs (§12.1).
+- On the translator, the top bar also holds the "Open file…" picker (moved from the chat).
+
+### 13.2 Chat window
+
+- The chat is a floating window of fixed size in the bottom-left corner, over the viewer. It is not draggable or resizable. The viewer takes the full width beside the right sidebar.
+- It collapses to a launcher button in the same corner, and the user can open or collapse it at any time.
+- **Open/collapsed rules:**
+  - it starts open when no document is loaded
+  - it collapses whenever a document is opened (including a replacement)
+  - if collapsed, it opens when an answer, a redirect message, or an error appears in the chat; other entries (such as "Opened: …" notes and status lines) leave it collapsed
+- Opening and collapsing use a subtle animation, skipped with `prefers-reduced-motion`.
+- While open, it accepts file drops like the viewer.
+
+### 13.3 Visual style
+
+The look is adapted from softglossary.space (typographic, minimal). It is applied to the public pages; admin gets the fonts and colours only.
+
+- **Fonts,** bundled with the app (no requests to font CDNs):
+  - Instrument Sans: headlines and body, with large, light headlines
+  - Instrument Serif italic: accents, i.e. the `*text*` words in the landing headline and parenthesised labels such as "(1)" before each wiki H2 and "( Contract type )" headers on the wiki index
+  - Courier Prime (typewriter-style), always in normal case: buttons, tabs, and the labels at the top of pop-ups (the chat window's title; the tutorial box's step indicator and Skip link). No text is set in capitals by styling.
+  - IBM Plex Mono: the globe, tag chips (white on black), and small labels such as chat notes and the document name
+- **Colour:** an off-white background with a faint dot grid, and black text. There is no accent colour. Disclaimers stay visually prominent.
+- **Tabs:** overlapping "paper folder" tabs with soft shadows, all in line along the bottom of the bar.
+- **Wiki rendering** (sidebar, `/wiki/:slug`, the tutorial's mock wiki view): H2s are numbered "(1)", "(2)"… in the serif italic. The numbers are added by styling, so section anchors do not change. Links have a dotted underline. There is no line-number gutter.
+- **Wiki index:** still grouped by dimension → tag (§9), with each dimension shown as a "( Label )" header.
+- The contract in the viewer keeps its own formatting; only the viewer's frame is restyled.
+
+### 13.4 Landing globe
+
+- The landing page shows a large, fine-grained ASCII-art globe that spins slowly and can be dragged to rotate it.
+- It is fixed to the bottom-right corner of the window and runs off it: about its top third and left two thirds are on screen. The page's text and buttons sit in front of it.
+- Coastlines come from public-domain Natural Earth data, embedded as a half-degree bitmap.
+- It is decorative, so it is hidden from screen readers.
+- With `prefers-reduced-motion`, it does not spin on its own but can still be dragged.
 
 ---
 
@@ -527,9 +574,9 @@ apps/server/src/
   db/{schema.ts, migrate.ts, seed.ts, siteContent.ts, messageContent.ts}
   routes/{query.ts, session.ts, wiki.ts, siteContent.ts, admin/*.ts}
 apps/web/src/
-  components/{DocumentViewer, SelectionPopover, ChatPanel, Sidebar, WikiRenderer, TranslatorLayout, MockWikiView}
+  components/{DocumentViewer, SelectionPopover, ChatPanel, Sidebar, WikiRenderer, TranslatorLayout, MockWikiView, TopBar, AsciiGlobe}
   pages/{Landing, App, Tutorial, WikiIndex, WikiPage, admin/*}
-  lib/{api.ts, session.ts, routeResult.ts, tutorialSteps.ts, spotlight.ts, textRange.ts}
+  lib/{api.ts, session.ts, routeResult.ts, tutorialSteps.ts, spotlight.ts, textRange.ts, chatWindow.ts, headline.ts, globe.ts, worldMask.ts}
 apps/web/public/samples/tutorial-contract.docx   (generated: pnpm tutorial:contract)
 ```
 
@@ -705,13 +752,32 @@ Do:
 - README: landing page and tutorial, the admin Tutorial tab, and manual test checklist additions
 - a final `pnpm check`
 
-### Phase 12 — Editable disclaimers and redirect messages
+### Phase 12 — Third landing button
 
 Build:
-- the message-content Zod schema and placeholder defaults (§10)
-- the `message_content` table and migration
-- `GET`/`PUT /api/admin/messages`
-- the disclaimer as its own response field (`disclaimerMd`) on query, wiki and tutorial-demo responses; redirect messages from the stored text
-- the admin Messages tab (§10), with live previews
+- the third button's label and link in the site-content schema (§12.2): both or neither, and link validation
+- empty defaults, and reading previously saved content that lacks the new fields
+- the button on the landing page: hidden until set, external links in a new tab
+- the two fields in the admin Tutorial tab
 
-**Exit criteria:** tests cover schema validation, the defaults before any save, admin auth on the new routes, live-on-save for every disclaimer and redirect message, Markdown rendering of the disclaimer, and the tab's previews and empty-field warning.
+**Exit criteria:** tests cover link validation (app paths, `http(s)` URLs, and rejection of `//host`, `javascript:` and others), the both-or-neither rule, old saved content still loading, and the landing page hiding, showing and targeting the button correctly.
+
+### Phase 13 — Site tabs and chat window
+
+Build:
+- the top bar with the site tabs on every public page, replacing the "Home" links, and the translator's "Open file…" picker (§12.1, §13.1)
+- the chat as a floating, collapsible window, with its open/collapsed rules as a pure reducer in `lib/chatWindow.ts`, and the open/collapse animation (§13.2)
+- the tutorial changes: the window collapsed in steps 1–2 and opened in step 3, with the spotlight following it (§12.3)
+
+**Exit criteria:** tests cover every chat-window reducer transition, the active tab per route, and the tutorial's chat-window state and spotlight target per step.
+
+### Phase 14 — Visual style, globe, and handoff
+
+Build:
+- the bundled fonts and the shared style tokens; restyle the public pages, with fonts and colours only for admin (§13.3)
+- the headline's `*text*` accent as a pure parser in `lib/headline.ts` (no HTML passes through)
+- the numbered wiki H2s and the wiki index's dimension headers
+- the ASCII globe: a pure frame renderer in `lib/globe.ts`, the embedded coastline bitmap, drag to rotate, and reduced motion (§13.4)
+- README updates and manual test checklist additions; a final `pnpm check`
+
+**Exit criteria:** tests cover the headline parser (including unbalanced and escaped markers), the globe renderer (frame size, rotation changing the frame, determinism), no automatic spin with reduced motion, and wiki section anchors unchanged by the numbering.

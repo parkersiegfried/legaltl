@@ -1,0 +1,59 @@
+/*
+ * The site tabs (§13.3): overlapping "paper folder" tabs with soft shadows, all on one line along
+ * the bottom of the bar. The bar is a soft paper band; the active tab sits in front and joins the
+ * page below.
+ */
+.bar {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.625rem 1rem 0;
+  background: linear-gradient(to bottom, var(--paper-2), var(--bg));
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.tab {
+  position: relative;
+  margin-right: -0.375rem;
+  padding: 0.5rem 1.125rem 0.4375rem;
+  border-radius: 7px 7px 0 0;
+  background: var(--paper);
+  box-shadow:
+    0 -2px 10px rgb(0 0 0 / 7%),
+    0 0 0 1px rgb(0 0 0 / 4%);
+  color: var(--ink-soft);
+  font-family: var(--font-type);
+  font-size: 0.9375rem;
+  text-decoration: none;
+}
+
+.tab:hover {
+  color: var(--ink);
+}
+
+.active {
+  z-index: 1;
+  margin-bottom: -1px;
+  padding-bottom: 0.5625rem;
+  color: var(--ink);
+  box-shadow:
+    0 -4px 14px rgb(0 0 0 / 10%),
+    0 0 0 1px var(--line);
+  clip-path: inset(-20px -20px 0 -20px);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+}

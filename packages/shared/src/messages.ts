@@ -36,6 +36,9 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
     introMd: '[LANDING_INTRO]',
     translatorButtonLabel: '[LANDING_TRANSLATOR_BUTTON]',
     tutorialButtonLabel: '[LANDING_TUTORIAL_BUTTON]',
+    // The third button is hidden until an admin sets both (§12.5), so these have no placeholder.
+    thirdButtonLabel: '',
+    thirdButtonLink: '',
     footerMd: '[LANDING_FOOTER]',
   },
   tutorial: {

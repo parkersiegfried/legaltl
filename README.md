@@ -188,14 +188,17 @@ its answer is cut off at `maxOutputTokens`, the user gets `GENERATOR_REFUSED` or
   contract) to the generator.
 - Images in answers load only from this site (others show as "[image: …]"), and links open in a
   new tab (leaving the tab would end the session).
-- The translator's **Home** link leaves the page, so it ends the session like closing the tab: an
-  open document is purged about 10 s later.
+- From the translator, the **Home** and **Tutorial** tabs leave the page, so they end the session
+  like closing the tab: an open document is purged about 10 s later. The **Wiki** tab opens in a
+  new tab.
 
 ## Landing page and tutorial
 
-- **`/`** is the landing page: a headline, an intro, two buttons (into the translator at
-  `/translate` and into the tutorial at `/tutorial`), and a footer. The translator and the public
-  wiki pages have a **Home** link back to it.
+- **`/`** is the landing page: a headline, an intro, two or three buttons (into the translator at
+  `/translate`, into the tutorial at `/tutorial`, and an optional third one set in the Tutorial
+  tab), a footer, and a spinning ASCII globe that can be dragged.
+- **Site tabs.** Every public page (landing, translator, tutorial, `/wiki`, `/wiki/<slug>`) has
+  the same folder tabs at the top: Home, Translator, Tutorial, Wiki. Admin pages do not.
 - **`/tutorial`** walks through the translator in five steps, using the same layout with a sample
   contract. It is scripted: it creates no session, uploads nothing, makes no model calls, and the
   translator underneath cannot be used while it runs. Each step dims everything except the area it
@@ -206,7 +209,7 @@ its answer is cut off at `maxOutputTokens`, the user gets `GENERATOR_REFUSED` or
 | ---------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | 1. Welcome                   | none (all dimmed)  | Only the text box                                                                                                      |
 | 2. Contract and highlighting | document viewer    | A highlight grows across the severability clause, then the "…" marker appears                                          |
-| 3. Questions (left)          | chat               | A question is typed and sent; the answer appears in the chat with `[DISCLAIMER]`                                       |
+| 3. Chat window               | chat               | The chat window opens; a question is typed and sent; the answer appears with `[DISCLAIMER]`                            |
 | 4. Wiki answers (right)      | chat, then sidebar | A question is typed; "Opened: …" appears and the chosen wiki page opens with `[WIKI_DISCLAIMER]` at the chosen section |
 | 5. The wiki                  | mock wiki view     | The live published wiki index, shown in place and not clickable                                                        |
 
@@ -226,6 +229,38 @@ its answer is cut off at `maxOutputTokens`, the user gets `GENERATOR_REFUSED` or
   unit test fails if the two differ.
 - **Reduced motion.** With the system's "reduce motion" setting on, each step shows its end state
   at once (no animations, no Replay).
+- **Third button.** Its label and link are set together in the Tutorial tab, or both left empty to
+  hide it. The link is an app path (`/wiki`; not `//…`) or an `http(s)://` address, which opens in
+  a new tab; anything else is refused on save.
+- **Headline accent.** In the headline, `*words*` show in the italic serif; `\*` is a plain
+  asterisk, and an unclosed `*` shows as typed.
+
+## Chat window
+
+The chat floats in the translator's bottom-left corner at a fixed size (`ChatPanel`). Its rules
+are a pure reducer in `apps/web/src/lib/chatWindow.ts`: open when no document is loaded; collapsed
+whenever a document opens (including a replacement); opened by an answer, a redirect message, or
+an error, but not by the user's own question, "Opened: …" notes, or status lines. **–** and the
+**Chat** button toggle it. Opening and collapsing animate briefly, except with reduced motion.
+
+## Look
+
+The public pages follow a typographic, minimal style adapted from softglossary.space; admin uses
+the same fonts and colours without the decoration. Tokens (colours, fonts, the dot grid) are CSS
+variables in `apps/web/src/index.css`.
+
+- **Fonts** are bundled from `@fontsource` packages (imported in `apps/web/src/main.tsx`), so the
+  app requests nothing from font CDNs: Instrument Sans (text), Instrument Serif italic (accents),
+  Courier Prime (typewriter-style, in normal case: buttons, tabs, the labels atop pop-ups), IBM
+  Plex Mono (the globe, tag chips, small labels). Nothing is set in capitals by styling.
+- **Wiki pages** number their `##` sections "(1)", "(2)"… with CSS counters, so the headings'
+  text and anchors (and the matcher's section links) are unchanged.
+- **The globe** (`AsciiGlobe`, `lib/globe.ts`) is 150 lines across, fixed to the window's
+  bottom-right corner so that about its top third and left two thirds show; only that part is
+  drawn. Its sizing is `--globe-size` in `AsciiGlobe.module.css`. It is drawn from
+  `lib/worldMask.ts`, a half-degree land bitmap made once from Natural Earth's public-domain 1:50m
+  land data (via `world-atlas` 2.0.2; not a dependency). It turns once a minute; with reduced
+  motion it only moves while dragged.
 
 ## Admin
 
@@ -280,10 +315,20 @@ Run `pnpm db:seed` once and `pnpm dev`, then open http://127.0.0.1:5173/translat
 from a model need a real API key in `.env`; with a placeholder key everything else works and
 questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
 
+**Chat window**
+
+- [ ] With no document, the chat window is open in the bottom-left corner. **–** collapses it to a
+      **Chat** button with a short animation, and the button opens it again with the question box
+      focused. A half-typed question is still there after collapsing.
+- [ ] Opening a document collapses it ("Opened …" does not reopen it). A typed question's answer,
+      a redirect message, or an error (e.g. an upload of a .txt file) opens it again; a wiki answer's
+      "Opened: …" note does not.
+- [ ] With reduce motion on, it opens and collapses without animating.
+
 **Upload and viewer**
 
 - [ ] Drag a text-layer PDF onto the viewer: it renders, and the chat says "Opened … (N pages)".
-- [ ] Drag a .docx onto the chat panel: it replaces the PDF and renders as pages like Word's:
+- [ ] Drag a .docx onto the open chat window: it replaces the PDF and renders as pages like Word's:
       list numbers (1.1, (a)), table borders, centred titles, headers and footers with page
       numbers ("Page 2 of 5") on each page. A Word-saved contract breaks pages close to where Word
       does, and no clause number is repeated or skipped at a page break.
@@ -380,14 +425,23 @@ questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
 
 - [ ] http://127.0.0.1:5173 shows the landing page (the placeholders until the Tutorial tab is
       saved); its buttons open /translate and /tutorial.
-- [ ] The translator's **Home** link opens the landing page; so do the links on /wiki and
-      /wiki/<slug>.
+- [ ] The landing page, translator, tutorial, /wiki and /wiki/<slug> all show the four tabs, with
+      the current one in front (Wiki for a wiki page). On the translator, Wiki opens a new tab.
+- [ ] In the Tutorial tab, set a headline with `*plain*` in it: the word shows in the italic serif
+      on the landing page. Set a third button (e.g. "Browse the wiki", `/wiki`): it appears after
+      the other two and opens /wiki; with an `https://` link it opens a new tab. Saving a label
+      without a link (or `javascript:…`) is refused with a warning; clearing both hides it.
+- [ ] The landing page's globe runs off the bottom-right corner (about its top third and left
+      two thirds show) behind the text, without scrollbars. It turns slowly; dragging it turns and
+      tips it, and the buttons over it still work. With reduce motion on,
+      it stands still until dragged.
 - [ ] /tutorial opens the sample contract with step 1 centred over a dimmed screen; Next has the
       keyboard focus. No session is created (no `legaltl.sessionId` in sessionStorage) and the
       server log shows no `POST /api/query`.
 - [ ] Step 2: the viewer is spotlighted, a highlight grows across the severability clause, then
       the "…" marker appears after it. The text box does not cover the clause.
-- [ ] Step 3: the chat is spotlighted, the step 3 question is typed and sent, and the answer
+- [ ] Steps 1–2 show the chat collapsed to its **Chat** button. Step 3: the chat window opens and
+      is spotlighted, the step 3 question is typed and sent, and the answer
       appears with `[DISCLAIMER]`. Replay plays it again from an empty chat.
 - [ ] Step 4 (with a page chosen in the Tutorial tab): the question is typed, "Opened: <title>."
       appears, the page opens in the sidebar with `[WIKI_DISCLAIMER]` at the chosen section, and
@@ -466,6 +520,10 @@ questions fail with `MODEL_PROVIDER_ERROR`. Tick each item:
 | An error with a request ID                                   | Errors from the server show a code and request ID; search the server log for the ID (`requestId`). Errors made in the browser (e.g. "Could not reach the server") have none |
 
 ## Known limitations
+
+- **The open chat window covers the bottom-left of the document**; collapse it or scroll to read
+  what is underneath. Instrument Sans has no weight lighter than regular, so headlines are made
+  "light" with size and spacing only.
 
 - **One server process, memory only.** Sessions and documents live in the server's memory: a
   restart (including one caused by a source edit under `pnpm dev`) ends every session, and the

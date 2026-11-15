@@ -1,9 +1,10 @@
 import type { DocumentInfo, QuerySource } from '@legaltl/shared';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { ChatEntry } from '../components/ChatPanel';
 import type { ViewerDocument, ViewerState } from '../components/DocumentViewer';
 import { TranslatorLayout } from '../components/TranslatorLayout';
 import { api, UiError } from '../lib/api';
+import { chatWindowReducer, initialChatWindow } from '../lib/chatWindow';
 import { DocumentController } from '../lib/documentController';
 import { renderDocx } from '../lib/renderDocx';
 import { routeResult, type SidebarContent } from '../lib/routeResult';
@@ -39,9 +40,22 @@ export function App() {
   const session = useRef<SessionClient | null>(null);
   const documents = useRef<DocumentController | null>(null);
 
+  // Open with no document; a document collapses it, and answers open it again (§13.2).
+  const [chatWindow, dispatchChatWindow] = useReducer(
+    chatWindowReducer,
+    { hasDocument: false },
+    initialChatWindow,
+  );
+
   const post = useCallback((...added: NewEntry[]) => {
     setEntries((prev) => [...prev, ...added.map((e) => ({ ...e, id: nextId.current++ }))]);
+    dispatchChatWindow({ type: 'entriesAdded', kinds: added.map((e) => e.kind) });
   }, []);
+
+  const openDocumentId = viewer.status === 'ready' ? viewer.document.id : null;
+  useEffect(() => {
+    if (openDocumentId !== null) dispatchChatWindow({ type: 'documentOpened' });
+  }, [openDocumentId]);
   const postError = useCallback(
     (err: unknown) => post({ kind: 'error', error: UiError.from(err) }),
     [post],
@@ -123,7 +137,10 @@ export function App() {
         pending,
         onSend: (text) => void ask('chat', text),
         onFiles: openFiles,
+        open: chatWindow.open,
+        onToggle: () => dispatchChatWindow({ type: 'toggle' }),
       }}
+      topBar={{ onFiles: openFiles }}
       viewer={{
         state: viewer,
         explainBusy: pending,

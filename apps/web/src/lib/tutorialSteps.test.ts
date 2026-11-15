@@ -1,4 +1,9 @@
-import { DISCLAIMER, TUTORIAL_STEP_KEYS, WIKI_DISCLAIMER } from '@legaltl/shared';
+import {
+  DISCLAIMER,
+  TUTORIAL_STEP_KEYS,
+  WIKI_DISCLAIMER,
+  type TutorialStepKey,
+} from '@legaltl/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BASE_SCENE,
@@ -140,7 +145,7 @@ describe('stepFrames', () => {
 
   it('chat: types the question, sends it, then answers in the chat with the disclaimer', () => {
     const frames = stepFrames('chat', demo(), motion);
-    expect(frames[0]!.scene).toEqual({ ...BASE_SCENE, spotlight: 'chat' });
+    expect(frames[0]!.scene).toEqual({ ...BASE_SCENE, spotlight: 'chat', chatOpen: true });
     const drafts = frames.map((f) => f.scene.draft).filter(Boolean);
     expect(drafts.at(0)!.length).toBeLessThan('What is this?'.length);
     expect(drafts.at(-1)).toBe('What is this?');
@@ -192,6 +197,27 @@ describe('stepFrames', () => {
       spotlight: 'wiki',
       wikiView: true,
     });
+  });
+
+  it.each<[TutorialStepKey, boolean]>([
+    ['welcome', false],
+    ['contract', false],
+    ['chat', true],
+    ['sidebar', true],
+    ['wiki', true],
+  ])('%s: the chat window is open throughout: %s', (key, open) => {
+    for (const reducedMotion of [false, true]) {
+      const frames = stepFrames(key, demo(), { ...motion, reducedMotion });
+      expect(frames.every((f) => f.scene.chatOpen === open)).toBe(true);
+    }
+  });
+
+  it('spotlights the chat window only while it is open', () => {
+    for (const key of TUTORIAL_STEP_KEYS) {
+      for (const { scene } of stepFrames(key, demo(), motion)) {
+        if (scene.spotlight === 'chat') expect(scene.chatOpen).toBe(true);
+      }
+    }
   });
 
   it.each(TUTORIAL_STEP_KEYS)('%s with reduced motion is its end state alone', (key) => {

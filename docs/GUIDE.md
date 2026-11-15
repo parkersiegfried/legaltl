@@ -347,19 +347,25 @@ to the AI provider (Anthropic, unless the clinic configured another): the beginn
 contract with every question, and the relevant passages for explanations. Follow the clinic's
 rules about which documents may be used.
 
-**The screen** has three parts:
+**The screen** has four parts:
 
-- **Left, the chat:** your questions, the answers, and notes such as "Opened lease.pdf (12 pages).".
-  The **Wiki** link at the top opens the public wiki in a new tab; **Home** goes back to the
-  landing page (and closes the document, as below).
-- **Centre, the document:** the contract you opened.
+- **Top, the tabs:** **Home**, **Translator**, **Tutorial**, and **Wiki**, the same on every
+  public page, and **Open file…** on the right. From the translator, **Wiki** opens the public
+  wiki in a new tab; **Home** and **Tutorial** leave the translator (and close the document, as
+  below).
+- **The document:** the contract you opened, filling the screen beside the sidebar.
+- **Bottom left, the chat window:** your questions, the answers, and notes such as "Opened
+  lease.pdf (12 pages).". **–** collapses it to a **Chat** button and the button opens it again.
+  It is open when no document is loaded and collapses when you open one. It opens by itself when
+  an answer, a redirect message, or an error arrives; notes such as "Opened: …" leave it
+  collapsed.
 - **Right, the sidebar:** wiki pages and explanations of highlighted text. **»** hides it and
   **«** shows it again; a new answer reopens it. In a narrow window (800 pixels wide or less), the
   open sidebar lies over the right side of the document; hide it with » to see the whole page.
 
 #### Open a contract
 
-Drag the file onto the chat or the document area, or use **Open file…** (under the chat) or
+Drag the file onto the document area or the open chat window, or use **Open file…** (top right) or
 **Choose file…** (in the empty document area). To switch documents, use **Replace…** above the
 document, or drop another file.
 
@@ -421,7 +427,7 @@ help whoever runs the app find the cause. [Appendix A](#appendix-a-error-message
   file, the database, or the logs.
 - **Reloading the page** keeps it: the chat says "Reopened your document …" (the chat history and
   the sidebar are cleared).
-- **Closing the tab**, or leaving the translator with **Home**, removes it about 10 seconds later. It is also removed if the tab stops
+- **Closing the tab**, or leaving the translator with the **Home** or **Tutorial** tab, removes it about 10 seconds later. It is also removed if the tab stops
   responding for 90 seconds (for example when the computer sleeps); the chat then says "Your
   session expired, so the document was removed. Open it again to continue."
 - Each tab has its own document.
@@ -612,12 +618,15 @@ If a question you expected to match gets an AI explanation instead, check:
 
 The admin area's **Tutorial** tab holds every word of the landing page and the tutorial:
 
-- **Landing page:** the headline, the intro, the two button labels, and the footer.
+- **Landing page:** the headline, the intro, the button labels, an optional third button, and the
+  footer. In the headline, words wrapped in `*asterisks*` show in the italic accent face (write
+  `\*` for a plain asterisk). The third button needs both a label and a link: a page of this site
+  such as `/wiki`, or a web address starting with `http://` or `https://` (it opens in a new tab).
+  Leave both empty to hide it.
 - **Tutorial steps:** a title and text for each of the five steps (welcome; the contract and
-  highlighting; questions in the chat; wiki answers in the sidebar; the wiki itself).
-- **Step 3 demo:** the question typed into the chat and the answer shown for it. The app adds the
-  generated-explanation disclaimer above the answer, as for a real one (edited in the **Messages**
-  tab, §3.5).
+  highlighting; the chat window; wiki answers in the sidebar; the wiki itself).
+- **Step 3 demo:** the question typed into the chat and the answer shown for it. The app adds
+  `[DISCLAIMER]` above the answer, as for a real one.
 - **Step 4 demo:** the question typed into the chat, and the published wiki page it opens (plus,
   optionally, the section to scroll to). With no page chosen, step 4 explains the sidebar without a
   demonstration.

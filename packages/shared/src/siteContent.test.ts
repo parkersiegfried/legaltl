@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SITE_CONTENT } from './messages';
 import {
+  isButtonLink,
+  isExternalButtonLink,
   resolveWikiDemo,
   siteContentSchema,
+  thirdButtonProblem,
   TUTORIAL_STEP_KEYS,
   type SiteContent,
   type WikiDemoPage,
@@ -52,6 +55,65 @@ describe('siteContentSchema', () => {
     ],
   ])('rejects %s', (_name, value) => {
     expect(siteContentSchema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe('third landing button', () => {
+  it.each([
+    '/wiki',
+    '/wiki/sample-severability#intro',
+    '/translate?x=1',
+    'https://example.com',
+    'HTTP://example.com/a',
+  ])('accepts the link %s', (link) => expect(isButtonLink(link)).toBe(true));
+
+  it.each([
+    '',
+    'wiki',
+    '//evil.example',
+    '/\\evil.example',
+    '/wi ki',
+    '/wiki\n',
+    'javascript:alert(1)',
+    'JavaScript:alert(1)',
+    'data:text/html,hi',
+    'mailto:someone@example.com',
+    'ftp://example.com',
+    'https://',
+    'https:/example.com',
+  ])('refuses the link %j', (link) => expect(isButtonLink(link)).toBe(false));
+
+  it('treats only http(s) links as external', () => {
+    expect(isExternalButtonLink('https://example.com')).toBe(true);
+    expect(isExternalButtonLink('/wiki')).toBe(false);
+  });
+
+  it('allows both empty or both set, and names what is missing otherwise', () => {
+    expect(thirdButtonProblem('', '')).toBeNull();
+    expect(thirdButtonProblem('Wiki', '/wiki')).toBeNull();
+    expect(thirdButtonProblem('Wiki', '')).toMatch(/needs a link/);
+    expect(thirdButtonProblem('', '/wiki')).toMatch(/needs a label/);
+    expect(thirdButtonProblem('Wiki', 'wiki')).toMatch(/app path/);
+  });
+
+  it('is hidden in the defaults and optional in stored content', () => {
+    expect(DEFAULT_SITE_CONTENT.landing.thirdButtonLabel).toBe('');
+    expect(DEFAULT_SITE_CONTENT.landing.thirdButtonLink).toBe('');
+    const old: Partial<SiteContent['landing']> = { ...DEFAULT_SITE_CONTENT.landing };
+    delete old.thirdButtonLabel;
+    delete old.thirdButtonLink;
+    expect(siteContentSchema.parse({ ...DEFAULT_SITE_CONTENT, landing: old })).toEqual(
+      DEFAULT_SITE_CONTENT,
+    );
+  });
+
+  it.each<[string, string, string]>([
+    ['a label alone', 'Wiki', ''],
+    ['a link alone', '', '/wiki'],
+    ['an invalid link', 'Wiki', 'javascript:alert(1)'],
+  ])('rejects %s in the schema', (_name, thirdButtonLabel, thirdButtonLink) => {
+    const landing = { ...DEFAULT_SITE_CONTENT.landing, thirdButtonLabel, thirdButtonLink };
+    expect(siteContentSchema.safeParse({ ...DEFAULT_SITE_CONTENT, landing }).success).toBe(false);
   });
 });
 

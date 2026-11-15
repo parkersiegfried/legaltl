@@ -2,8 +2,8 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-left: 1px solid #e2e8f0;
-  background: #fff;
+  border-left: 1px solid var(--line);
+  background: var(--paper);
 }
 
 .collapsed {
@@ -16,13 +16,14 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--line);
 }
 
 .title {
   flex: 1;
   margin: 0;
   font-size: 1rem;
+  font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -34,8 +35,8 @@
 }
 
 .toggle {
-  border: 1px solid #cbd5e0;
-  background: #fff;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
   border-radius: 4px;
   cursor: pointer;
   padding: 0.125rem 0.5rem;
@@ -48,7 +49,7 @@
 }
 
 .empty {
-  color: #718096;
+  color: var(--muted);
   margin-top: 1rem;
 }
 
@@ -59,8 +60,7 @@
     right: 0;
     bottom: 0;
     z-index: 20;
-    /* Over the document only: the chat stays usable. */
-    width: min(17.5rem, calc(100vw - var(--chat-width, 0px)));
+    width: min(17.5rem, 100vw);
     box-shadow: -4px 0 16px rgb(0 0 0 / 15%);
   }
 }
