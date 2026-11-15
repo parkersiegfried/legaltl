@@ -486,7 +486,7 @@ The look is adapted from softglossary.space (typographic, minimal). It is applie
   - Courier Prime (typewriter-style), always in normal case: buttons, tabs, and the labels at the top of pop-ups (the chat window's title; the tutorial box's step indicator and Skip link). No text is set in capitals by styling.
   - IBM Plex Mono: the globe, tag chips (white on black), and small labels such as chat notes and the document name
 - **Colour:** an off-white background with a faint dot grid, and black text. There is no accent colour. Disclaimers stay visually prominent.
-- **Tabs:** offset "paper folder" tabs with soft shadows.
+- **Tabs:** overlapping "paper folder" tabs with soft shadows, all in line along the bottom of the bar.
 - **Wiki rendering** (sidebar, `/wiki/:slug`, the tutorial's mock wiki view): H2s are numbered "(1)", "(2)"… in the serif italic. The numbers are added by styling, so section anchors do not change. Links have a dotted underline. There is no line-number gutter.
 - **Wiki index:** still grouped by dimension → tag (§9), with each dimension shown as a "( Label )" header.
 - The contract in the viewer keeps its own formatting; only the viewer's frame is restyled.

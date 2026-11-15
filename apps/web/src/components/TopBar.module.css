@@ -1,6 +1,7 @@
 /*
- * The site tabs (§13.3): offset "paper folder" tabs with soft shadows, in the mono face. The bar
- * is a soft paper band; the active tab sits in front and joins the page below.
+ * The site tabs (§13.3): overlapping "paper folder" tabs with soft shadows, all on one line along
+ * the bottom of the bar. The bar is a soft paper band; the active tab sits in front and joins the
+ * page below.
  */
 .bar {
   position: relative;
@@ -33,24 +34,6 @@
   font-family: var(--font-type);
   font-size: 0.9375rem;
   text-decoration: none;
-  transition: transform 150ms ease;
-}
-
-/* Each tab sits a little higher or lower, like folders in a drawer. */
-.tab:nth-child(1) {
-  transform: translateY(-0.25rem);
-}
-
-.tab:nth-child(2) {
-  transform: translateY(0.125rem);
-}
-
-.tab:nth-child(3) {
-  transform: translateY(-0.375rem);
-}
-
-.tab:nth-child(4) {
-  transform: translateY(0);
 }
 
 .tab:hover {
@@ -62,7 +45,6 @@
   margin-bottom: -1px;
   padding-bottom: 0.5625rem;
   color: var(--ink);
-  transform: none !important;
   box-shadow:
     0 -4px 14px rgb(0 0 0 / 10%),
     0 0 0 1px var(--line);
@@ -74,10 +56,4 @@
   align-items: center;
   gap: 0.5rem;
   padding-bottom: 0.5rem;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tab {
-    transition: none;
-  }
 }
