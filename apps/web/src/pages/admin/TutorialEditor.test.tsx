@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 import type { Load } from '../../lib/useLoad';
 import {
   savedWikiDemoWarning,
+  ThirdButtonFields,
   TutorialForm,
   WikiDemoFields,
   wikiDemoProblems,
@@ -168,5 +169,38 @@ describe('TutorialForm', () => {
   ])('warns when the live wiki demo is %s', (status, text) => {
     expect(renderForm(saved(status))).toContain(text);
     expect(renderForm(saved('ok'))).not.toContain(text);
+  });
+});
+
+describe('ThirdButtonFields', () => {
+  const render = (label: string, link: string) =>
+    renderToStaticMarkup(<ThirdButtonFields label={label} link={link} onChange={() => {}} />);
+
+  it('shows both fields with no warning when both are empty or both valid', () => {
+    const empty = render('', '');
+    expect(empty).toContain('Third button (optional)');
+    expect(empty).toContain('Third button link');
+    expect(empty).not.toContain('role="alert"');
+    expect(render('Wiki', '/wiki')).not.toContain('role="alert"');
+  });
+
+  it.each([
+    ['Wiki', '', 'needs a link'],
+    ['', '/wiki', 'needs a label'],
+    ['Wiki', 'javascript:alert(1)', 'app path'],
+  ])('warns about label %j with link %j', (label, link, text) => {
+    expect(render(label, link)).toMatch(new RegExp(`role="alert">[^<]*${text}`));
+  });
+
+  it('disables Save on the form while the button cannot be saved', () => {
+    const content = {
+      ...DEFAULT_SITE_CONTENT,
+      landing: { ...DEFAULT_SITE_CONTENT.landing, thirdButtonLabel: 'Wiki' },
+    };
+    const html = renderForm({ content, wikiDemoStatus: 'none' });
+    expect(html).toMatch(/<button type="submit"[^>]*disabled=""/);
+    expect(renderForm({ content: DEFAULT_SITE_CONTENT, wikiDemoStatus: 'none' })).not.toMatch(
+      /<button type="submit"[^>]*disabled=""/,
+    );
   });
 });

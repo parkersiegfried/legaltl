@@ -10,13 +10,58 @@ import { parseSections } from './slug';
 const shortText = z.string().trim().min(1).max(200);
 const markdown = z.string().max(20_000);
 
-export const landingContentSchema = z.strictObject({
-  headline: shortText,
-  introMd: markdown,
-  translatorButtonLabel: shortText,
-  tutorialButtonLabel: shortText,
-  footerMd: markdown,
-});
+/**
+ * Whether `link` may be the landing page's third button target (§12.2): an app path starting with
+ * `/` (but not `//`, which browsers read as another host), or an absolute http(s) URL. Backslashes,
+ * whitespace and control characters are refused everywhere, since browsers rewrite `/\host` to
+ * `//host` and strip some of them before navigating.
+ */
+export function isButtonLink(link: string): boolean {
+  if (link === '' || /[\\\s]/.test(link)) return false;
+  if ([...link].some((ch) => ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f)) return false;
+  if (link.startsWith('/')) return !link.startsWith('//');
+  // An absolute http(s) URL with a non-empty host.
+  return /^https?:\/\/[^/?#:]+/i.test(link);
+}
+
+/** Whether the third button's link opens another site (in a new tab) rather than an app path. */
+export const isExternalButtonLink = (link: string): boolean => /^https?:\/\//i.test(link);
+
+/**
+ * Why the third button's label and link cannot be saved, or null when they can: both empty (the
+ * button is hidden), or a label with a valid link (§12.2). Shared by the schema and the admin tab.
+ */
+export function thirdButtonProblem(label: string, link: string): string | null {
+  const hasLabel = label.trim() !== '';
+  const hasLink = link.trim() !== '';
+  if (!hasLabel && !hasLink) return null;
+  if (!hasLabel) return 'The third button needs a label as well as a link.';
+  if (!hasLink) return 'The third button needs a link as well as a label.';
+  if (!isButtonLink(link.trim())) {
+    return 'The third button\'s link must be an app path starting with "/" or an http(s):// address.';
+  }
+  return null;
+}
+
+export const landingContentSchema = z
+  .strictObject({
+    headline: shortText,
+    introMd: markdown,
+    translatorButtonLabel: shortText,
+    tutorialButtonLabel: shortText,
+    /** Optional third button (§12.2): hidden while both are empty. Missing in content saved
+     * before the button existed, so they default to empty. */
+    thirdButtonLabel: z.string().trim().max(200).default(''),
+    thirdButtonLink: z.string().trim().max(2000).default(''),
+    footerMd: markdown,
+  })
+  .superRefine((landing, ctx) => {
+    const problem = thirdButtonProblem(landing.thirdButtonLabel, landing.thirdButtonLink);
+    if (problem) {
+      const path = landing.thirdButtonLabel === '' ? 'thirdButtonLabel' : 'thirdButtonLink';
+      ctx.addIssue({ code: 'custom', message: problem, path: [path] });
+    }
+  });
 export type LandingContent = z.infer<typeof landingContentSchema>;
 
 /** The tutorial's five steps, in order (§12.3). Which area each step spotlights is fixed in code. */

@@ -33,6 +33,35 @@ describe('LandingView', () => {
     expect(html).toContain('href="/wiki"');
   });
 
+  it('hides the third button until both its label and link are set', () => {
+    const count = (html: string) => html.match(/<a /g)?.length;
+    expect(count(render(DEFAULT_SITE_CONTENT.landing))).toBe(2);
+    expect(
+      count(
+        render({ ...DEFAULT_SITE_CONTENT.landing, thirdButtonLabel: 'Wiki', thirdButtonLink: '' }),
+      ),
+    ).toBe(2);
+  });
+
+  it('opens an app path in place and another site in a new tab', () => {
+    const inApp = render({
+      ...DEFAULT_SITE_CONTENT.landing,
+      thirdButtonLabel: 'Browse the wiki',
+      thirdButtonLink: '/wiki',
+    });
+    expect(inApp).toMatch(/<a [^>]*href="\/wiki"[^>]*>Browse the wiki</);
+    expect(inApp).not.toContain('target="_blank"');
+
+    const external = render({
+      ...DEFAULT_SITE_CONTENT.landing,
+      thirdButtonLabel: 'Our clinic',
+      thirdButtonLink: 'https://example.com/clinic',
+    });
+    expect(external).toMatch(
+      /<a href="https:\/\/example.com\/clinic" target="_blank" rel="noopener noreferrer"[^>]*>Our clinic</,
+    );
+  });
+
   it('leaves out an empty intro and footer', () => {
     const html = render({ ...DEFAULT_SITE_CONTENT.landing, introMd: '', footerMd: ' ' });
     expect(html).not.toContain('<footer');

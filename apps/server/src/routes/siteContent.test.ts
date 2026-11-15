@@ -150,6 +150,52 @@ describe('PUT /api/admin/site-content', () => {
   });
 });
 
+describe('landing third button', () => {
+  const withButton = (thirdButtonLabel: string, thirdButtonLink: string): SiteContent => {
+    const c = content();
+    return { ...c, landing: { ...c.landing, thirdButtonLabel, thirdButtonLink } };
+  };
+
+  it('saves a label and link and serves them, trimmed', async () => {
+    const { admin, publicContent } = await setup();
+    const res = await admin('PUT', withButton(' Browse the wiki ', ' /wiki '));
+    expect(res.statusCode).toBe(200);
+    const { landing } = await publicContent();
+    expect(landing.thirdButtonLabel).toBe('Browse the wiki');
+    expect(landing.thirdButtonLink).toBe('/wiki');
+  });
+
+  it.each([
+    ['a label without a link', 'More', ''],
+    ['a link without a label', '', '/wiki'],
+    ['a protocol-relative link', 'More', '//evil.example'],
+    ['a javascript: link', 'More', 'javascript:alert(1)'],
+  ])('refuses %s with BAD_REQUEST', async (_name, label, link) => {
+    const { admin, publicContent } = await setup();
+    const res = await admin('PUT', withButton(label, link));
+    expect(res.statusCode).toBe(400);
+    expect(apiErrorSchema.parse(res.json()).code).toBe('BAD_REQUEST');
+    expect((await publicContent()).landing).toEqual(DEFAULT_SITE_CONTENT.landing);
+  });
+
+  it('still loads content saved before the button existed, with the button hidden', async () => {
+    const { admin, publicContent } = await setup();
+    const saved = content();
+    const oldLanding: Partial<SiteContent['landing']> = { ...saved.landing };
+    delete oldLanding.thirdButtonLabel;
+    delete oldLanding.thirdButtonLink;
+    db.insert(siteContent)
+      .values({ id: 1, contentJson: JSON.stringify({ ...saved, landing: oldLanding }) })
+      .run();
+    expect((await publicContent()).landing).toEqual({
+      ...oldLanding,
+      thirdButtonLabel: '',
+      thirdButtonLink: '',
+    });
+    expect((await admin('GET')).statusCode).toBe(200);
+  });
+});
+
 describe('wiki demo after the chosen page changes', () => {
   it('reports page_unavailable and skips the demo once the page is unpublished', async () => {
     const { admin, publicContent, severabilityId } = await setup();

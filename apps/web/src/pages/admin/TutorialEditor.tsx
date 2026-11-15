@@ -1,6 +1,7 @@
 import {
   DISCLAIMER,
   parseSections,
+  thirdButtonProblem,
   TUTORIAL_STEP_KEYS,
   withDisclaimer,
   type AdminPageList,
@@ -87,6 +88,49 @@ function TextField({
       {label}
       <input value={value} size={size} onChange={(e) => onChange(e.target.value)} />
     </label>
+  );
+}
+
+/**
+ * The landing page's optional third button (§12.5): label and link, with the reason it cannot be
+ * saved yet (only one of the two set, or a link that is not an app path or http(s) URL).
+ */
+export function ThirdButtonFields({
+  label,
+  link,
+  onChange,
+}: {
+  label: string;
+  link: string;
+  onChange: (patch: { thirdButtonLabel?: string; thirdButtonLink?: string }) => void;
+}) {
+  const problem = thirdButtonProblem(label, link);
+  return (
+    <>
+      <div className={styles.toolbar}>
+        <TextField
+          label="Third button (optional)"
+          value={label}
+          onChange={(thirdButtonLabel) => onChange({ thirdButtonLabel })}
+          size={30}
+        />
+        <TextField
+          label="Third button link"
+          value={link}
+          onChange={(thirdButtonLink) => onChange({ thirdButtonLink })}
+          size={40}
+        />
+      </div>
+      <p className={styles.muted}>
+        Leave both empty to hide the button. The link is an app path such as /wiki, or an http(s)://
+        address, which opens in a new tab.
+      </p>
+      {problem && (
+        <p className={styles.warning} role="alert">
+          {problem}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -242,7 +286,10 @@ export function TutorialForm({
     pages,
     sections.status === 'ok' ? sections.data : null,
   );
-  const blocked = problems.pageUnavailable || problems.sectionMissing;
+  const blocked =
+    problems.pageUnavailable ||
+    problems.sectionMissing ||
+    thirdButtonProblem(form.landing.thirdButtonLabel, form.landing.thirdButtonLink) !== null;
 
   const update = (next: SiteContent) => {
     setForm(next);
@@ -339,6 +386,11 @@ export function TutorialForm({
           size={30}
         />
       </div>
+      <ThirdButtonFields
+        label={form.landing.thirdButtonLabel}
+        link={form.landing.thirdButtonLink}
+        onChange={setLanding}
+      />
       <MarkdownField
         label="Footer"
         value={form.landing.footerMd}
