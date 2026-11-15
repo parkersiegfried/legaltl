@@ -1,11 +1,42 @@
+/*
+ * Shared style tokens (§13.3): typographic and minimal, after softglossary.space. Off-white with a
+ * faint dot grid, black text, no accent colour. Fonts are bundled (main.tsx), never fetched.
+ */
+:root {
+  --bg: #f4f4f1;
+  --paper: #fff;
+  --paper-2: #ebebe7;
+  --ink: #111;
+  --ink-soft: #3a3a3a;
+  --muted: #6b6b6b;
+  --line: #d6d6d1;
+  --line-strong: #a9a9a3;
+  --disabled: #b5b5b0;
+  --dot: rgb(0 0 0 / 11%);
+  --dot-grid: radial-gradient(circle, var(--dot) 1px, transparent 1.25px);
+  --dot-grid-size: 16px 16px;
+  --shadow-soft: 0 6px 20px rgb(0 0 0 / 8%);
+  --shadow-float: 0 12px 32px rgb(0 0 0 / 16%);
+  --font-sans: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+}
+
 html,
 body {
   margin: 0;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
-  color: #1a202c;
-  background: #fff;
+  font-family: var(--font-sans);
+  color: var(--ink);
+  background-color: var(--bg);
+  background-image: var(--dot-grid);
+  background-size: var(--dot-grid-size);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--ink);
+}
+
+::selection {
+  background: rgb(0 0 0 / 18%);
 }

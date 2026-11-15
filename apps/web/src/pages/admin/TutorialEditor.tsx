@@ -367,6 +367,9 @@ export function TutorialForm({
           size={60}
         />
       </div>
+      <p className={styles.muted}>
+        Wrap words in *asterisks* to show them in the italic accent face; \* is a plain asterisk.
+      </p>
       <MarkdownField
         label="Intro"
         value={form.landing.introMd}

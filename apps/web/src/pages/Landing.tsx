@@ -1,9 +1,11 @@
 import { isExternalButtonLink, type LandingContent } from '@legaltl/shared';
 import { Link } from 'react-router';
+import { AsciiGlobe } from '../components/AsciiGlobe';
 import { ErrorNotice } from '../components/ErrorNotice';
 import { TopBar } from '../components/TopBar';
 import { WikiRenderer } from '../components/WikiRenderer';
 import { api } from '../lib/api';
+import { parseHeadline } from '../lib/headline';
 import { useLoad } from '../lib/useLoad';
 import styles from './Landing.module.css';
 
@@ -15,36 +17,58 @@ function ThirdButton({ label, link }: { label: string; link: string }) {
   if (!label || !link) return null;
   if (isExternalButtonLink(link)) {
     return (
-      <a href={link} target="_blank" rel="noopener noreferrer" className={styles.secondary}>
+      <a href={link} target="_blank" rel="noopener noreferrer" className={styles.button}>
         {label}
       </a>
     );
   }
   return (
-    <Link to={link} className={styles.secondary}>
+    <Link to={link} className={styles.button}>
       {label}
     </Link>
   );
 }
 
-/** The landing page's content, as an admin last saved it (§12.2). */
+/** The headline, with its `*text*` words in the italic serif accent face (§12.2). Text only. */
+export function Headline({ text }: { text: string }) {
+  return (
+    <h1 className={styles.headline}>
+      {parseHeadline(text).map((segment, i) =>
+        segment.accent ? (
+          <em key={i} className={styles.accent}>
+            {segment.text}
+          </em>
+        ) : (
+          segment.text
+        ),
+      )}
+    </h1>
+  );
+}
+
+/** The landing page's content, as an admin last saved it (§12.2), beside the globe (§13.4). */
 export function LandingView({ landing }: { landing: LandingContent }) {
   return (
     <>
-      <h1 className={styles.headline}>{landing.headline}</h1>
-      {landing.introMd.trim() && (
-        <div className={styles.intro}>
-          <WikiRenderer markdown={landing.introMd} />
+      <div className={styles.hero}>
+        <div className={styles.text}>
+          <Headline text={landing.headline} />
+          {landing.introMd.trim() && (
+            <div className={styles.intro}>
+              <WikiRenderer markdown={landing.introMd} />
+            </div>
+          )}
+          <div className={styles.actions}>
+            <Link to="/translate" className={styles.button}>
+              {landing.translatorButtonLabel}
+            </Link>
+            <Link to="/tutorial" className={styles.button}>
+              {landing.tutorialButtonLabel}
+            </Link>
+            <ThirdButton label={landing.thirdButtonLabel} link={landing.thirdButtonLink} />
+          </div>
         </div>
-      )}
-      <div className={styles.actions}>
-        <Link to="/translate" className={styles.primary}>
-          {landing.translatorButtonLabel}
-        </Link>
-        <Link to="/tutorial" className={styles.secondary}>
-          {landing.tutorialButtonLabel}
-        </Link>
-        <ThirdButton label={landing.thirdButtonLabel} link={landing.thirdButtonLink} />
+        <AsciiGlobe />
       </div>
       {landing.footerMd.trim() && (
         <footer className={styles.footer}>

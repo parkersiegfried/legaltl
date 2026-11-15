@@ -1,5 +1,5 @@
 .picker {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 4px;
   padding: 0.5rem;
   margin: 0;
@@ -34,7 +34,7 @@
 }
 
 .empty {
-  color: #718096;
+  color: var(--muted);
   font-size: 0.8125rem;
   margin: 0;
 }

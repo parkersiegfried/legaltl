@@ -13,7 +13,7 @@ type Load =
 
 function PageList({ pages, links }: { pages: WikiIndexResponse['untagged']; links: boolean }) {
   return (
-    <ul>
+    <ul className={styles.pageList}>
       {pages.map((p) => (
         <li key={p.slug}>{links ? <Link to={`/wiki/${p.slug}`}>{p.title}</Link> : p.title}</li>
       ))}
@@ -38,19 +38,19 @@ export function WikiIndexList({
   return (
     <>
       {index.dimensions.map((dim) => (
-        <section key={dim.key}>
-          <h2>{dim.label}</h2>
+        <section key={dim.key} className={styles.dimension}>
+          <h2 className={styles.dimensionLabel}>{dim.label}</h2>
           {dim.tags.map((tag) => (
-            <div key={tag.key}>
-              <h3>{tag.label}</h3>
+            <div key={tag.key} className={styles.tagGroup}>
+              <h3 className={styles.tag}>{tag.label}</h3>
               <PageList pages={tag.pages} links={links} />
             </div>
           ))}
         </section>
       ))}
       {index.untagged.length > 0 && (
-        <section>
-          <h2>Other pages</h2>
+        <section className={styles.dimension}>
+          <h2 className={styles.dimensionLabel}>Other pages</h2>
           <PageList pages={index.untagged} links={links} />
         </section>
       )}

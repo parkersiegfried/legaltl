@@ -8,6 +8,9 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@fontsource/instrument-sans": "^5.3.0",
+    "@fontsource/instrument-serif": "^5.3.0",
     "@legaltl/shared": "workspace:*",
     "docx-preview": "0.4.1",
     "dompurify": "^3.4.16",

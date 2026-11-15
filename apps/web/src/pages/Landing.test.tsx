@@ -62,6 +62,21 @@ describe('LandingView', () => {
     );
   });
 
+  it('shows `*text*` in the headline as accent words, with no HTML passing through', () => {
+    const html = render({
+      ...DEFAULT_SITE_CONTENT.landing,
+      headline: 'Contracts in *plain* English <img src=x onerror=alert(1)>',
+    });
+    expect(html).toMatch(/<h1[^>]*>Contracts in <em class="[^"]*">plain<\/em> English &lt;img/);
+    expect(html).not.toContain('<img');
+  });
+
+  it('shows the globe, hidden from screen readers', () => {
+    const html = render(DEFAULT_SITE_CONTENT.landing);
+    expect(html).toMatch(/<div class="[^"]*" aria-hidden="true"><pre/);
+    expect(html).toMatch(/<pre[^>]*>[ .:\-=+*#%@\n]+<\/pre>/);
+  });
+
   it('leaves out an empty intro and footer', () => {
     const html = render({ ...DEFAULT_SITE_CONTENT.landing, introMd: '', footerMd: ' ' });
     expect(html).not.toContain('<footer');

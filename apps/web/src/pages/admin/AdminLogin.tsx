@@ -27,7 +27,7 @@ export function AdminLogin() {
   };
 
   return (
-    <main>
+    <main className={styles.loginPage}>
       <form
         className={styles.login}
         onSubmit={(e) => {

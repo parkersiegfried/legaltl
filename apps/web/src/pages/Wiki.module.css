@@ -1,11 +1,88 @@
 .page {
   max-width: 48rem;
-  margin: 2rem auto;
-  padding: 0 1rem 4rem;
+  margin: 2.5rem auto;
+  padding: 0 1.5rem 4rem;
+}
+
+.page h1 {
+  margin: 0.5rem 0 1.5rem;
+  font-size: clamp(2.5rem, 5vw, 4rem);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.03em;
 }
 
 .crumbs {
   display: flex;
   gap: 1.5rem;
-  margin: 1rem 0;
+  margin: 0 0 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.crumbs a {
+  text-decoration: none;
+}
+
+/* The index (§13.3): "( Dimension )" headers in the serif italic, tags as black chips. */
+.dimension {
+  margin: 2.5rem 0;
+}
+
+.dimensionLabel {
+  margin: 0 0 1rem;
+  font-size: 1.75rem;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+
+.dimensionLabel::before,
+.dimensionLabel::after {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1.35em;
+  line-height: 0;
+  color: var(--ink);
+}
+
+.dimensionLabel::before {
+  content: '( ';
+}
+
+.dimensionLabel::after {
+  content: ' )';
+}
+
+.tagGroup {
+  margin: 0 0 1.25rem 2.5rem;
+}
+
+.tag {
+  display: inline-block;
+  margin: 0 0 0.375rem;
+  padding: 0.0625rem 0.375rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.pageList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+
+.pageList a {
+  text-decoration: none;
+}
+
+.pageList a:hover {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
 }

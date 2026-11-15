@@ -1,0 +1,29 @@
+.globe {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  user-select: none;
+}
+
+.frame {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: clamp(7px, 1.05vw, 12px);
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--ink);
+  cursor: grab;
+  touch-action: none;
+}
+
+.frame:active {
+  cursor: grabbing;
+}
+
+.hint {
+  margin-top: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--muted);
+}

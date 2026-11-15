@@ -2,12 +2,43 @@
   line-height: 1.55;
 }
 
+.markdown :global(a) {
+  color: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
+
+/*
+ * Numbered sections (§13.3): "(1)", "(2)"… before each H2, in the serif italic. Styling only, so
+ * the heading text and its anchor are unchanged.
+ */
+.markdown {
+  counter-reset: section;
+}
+
+.markdown :global(h2) {
+  font-weight: 400;
+  font-size: 1.6em;
+  letter-spacing: -0.01em;
+}
+
+.markdown :global(h2)::before {
+  counter-increment: section;
+  content: '(' counter(section) ')';
+  margin-right: 0.3em;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 0.6em;
+  vertical-align: super;
+}
+
 .disclaimer {
   margin: 0 0 1rem;
   padding: 0.5rem 0.75rem;
-  border-left: 4px solid #b7791f;
-  background: #fffaf0;
-  color: #5f370e;
+  /* Prominent without colour (§13.3): a black frame on paper. */
+  border: 1.5px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
   font-size: 0.875rem;
 }
 
@@ -27,13 +58,13 @@
 .markdown :global(blockquote) {
   margin: 1rem 0;
   padding: 0 1rem;
-  border-left: 3px solid #cbd5e0;
-  color: #4a5568;
+  border-left: 3px solid var(--line-strong);
+  color: var(--ink-soft);
 }
 
 .markdown :global(pre),
 .markdown :global(code) {
-  background: #f7fafc;
+  background: var(--paper-2);
   font-size: 0.875em;
 }
 
@@ -43,6 +74,6 @@
 }
 
 .blockedImage {
-  color: #6b7280;
+  color: var(--muted);
   font-style: italic;
 }

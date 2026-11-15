@@ -78,3 +78,14 @@ describe('WikiRenderer images', () => {
     expect(html).not.toContain('javascript:');
   });
 });
+
+describe('numbered sections (§13.3)', () => {
+  it('numbers H2s by styling only: heading text and anchors are unchanged', () => {
+    const markdown = '## Severability\n\nText.\n\n## Governing law\n\nText.';
+    const html = renderToStaticMarkup(<WikiRenderer markdown={markdown} />);
+    expect(html).toContain('<h2 id="severability">Severability</h2>');
+    expect(html).toContain('<h2 id="governing-law">Governing law</h2>');
+    expect(html).not.toMatch(/\(\d\)/);
+    expect(renderedH2Ids(markdown)).toEqual(parseSections(markdown).map((s) => s.anchor));
+  });
+});
