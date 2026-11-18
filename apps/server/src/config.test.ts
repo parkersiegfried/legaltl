@@ -119,6 +119,7 @@ describe('parseConfig', () => {
       excerptContextChars: 3000,
       maxDocumentTokens: 150000,
       chunkTokens: 20000,
+      fallbackMaxWords: 400,
     });
     expect(config.uploads).toEqual({
       maxFileSizeMB: 100,

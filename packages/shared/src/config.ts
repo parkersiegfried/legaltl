@@ -89,6 +89,9 @@ export const appConfigSchema = z
         excerptContextChars: z.int().nonnegative().default(3000),
         maxDocumentTokens: positiveInt.default(150000),
         chunkTokens: positiveInt.default(20000),
+        // Explanations may be no longer than the longest published wiki page, measured in words
+        // on each request. This is the limit when no page is published.
+        fallbackMaxWords: positiveInt.default(400),
       })
       .prefault({}),
     uploads: z

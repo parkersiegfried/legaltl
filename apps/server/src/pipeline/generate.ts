@@ -1,6 +1,7 @@
 import type { AppConfig, QuerySource, Scope } from '@legaltl/shared';
+import { eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { auditExplanations } from '../db/schema';
+import { auditExplanations, pages } from '../db/schema';
 import { AppError, ModelProviderError } from '../errors';
 import type { CompletionResult, ModelProvider } from '../models/provider';
 import { PROMPTS, type PromptVersions } from '../prompts';
@@ -98,16 +99,52 @@ function contextBlock(context: DocumentContext): string {
   }
 }
 
+/**
+ * Words in a Markdown text: whitespace-separated tokens with at least one letter or digit, so
+ * Markdown markers such as `##`, `-` and `|` are not counted.
+ */
+export function countWords(markdown: string): number {
+  return markdown.split(/\s+/).filter((token) => /[\p{L}\p{N}]/u.test(token)).length;
+}
+
+export interface WordLimit {
+  maxWords: number;
+  /** `wiki`: the longest published page; `fallback`: no page is published. */
+  from: 'wiki' | 'fallback';
+}
+
+/**
+ * An explanation may be no longer than the longest published wiki page. Measured on each
+ * request, so it follows wiki edits.
+ */
+export function generatedWordLimit(db: Db, config: AppConfig): WordLimit {
+  const bodies = db
+    .select({ bodyMd: pages.bodyMd })
+    .from(pages)
+    .where(eq(pages.status, 'published'))
+    .all();
+  const longest = Math.max(0, ...bodies.map((p) => countWords(p.bodyMd)));
+  return longest > 0
+    ? { maxWords: longest, from: 'wiki' }
+    : { maxWords: config.generator.fallbackMaxWords, from: 'fallback' };
+}
+
 /** The user turn sent to the generator. */
 export function renderGeneratorMessage(
   input: Pick<GenerateInput, 'source' | 'intent' | 'text'>,
   context: DocumentContext,
+  maxWords: number,
 ): string {
   const scope =
     input.intent === 'general'
       ? 'The request is about the contract as a whole.'
       : 'The request is about a specific clause, excerpt, or term.';
-  return [requestBlock(input.source, input.text), scope, contextBlock(context)].join('\n\n');
+  return [
+    requestBlock(input.source, input.text),
+    scope,
+    contextBlock(context),
+    `Word limit: your answer must be no longer than ${maxWords} words.`,
+  ].join('\n\n');
 }
 
 /** The user turn for one map-step call: the request plus one part of the contract. */
@@ -294,13 +331,16 @@ export async function generate(deps: GenerateDeps, input: GenerateInput): Promis
     generator: prompt.version,
   };
   const context = await buildContext(deps, input, promptVersions);
+  const wordLimit = generatedWordLimit(db, config);
 
   const startedAt = performance.now();
   let response: CompletionResult;
   try {
     response = await provider.complete({
       system: prompt.text,
-      messages: [{ role: 'user', content: renderGeneratorMessage(input, context) }],
+      messages: [
+        { role: 'user', content: renderGeneratorMessage(input, context, wordLimit.maxWords) },
+      ],
       maxOutputTokens: config.models.generator.maxOutputTokens,
     });
   } catch (err) {
@@ -314,6 +354,8 @@ export async function generate(deps: GenerateDeps, input: GenerateInput): Promis
       ...modelCallFields([response]),
       promptVersion: prompt.version,
       contextKind: context.kind,
+      maxWords: wordLimit.maxWords,
+      maxWordsFrom: wordLimit.from,
       stopReason: response.stopReason,
     },
     'generator call finished',
