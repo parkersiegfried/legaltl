@@ -4,9 +4,9 @@
   z-index: 40;
   top: 2rem;
   bottom: 2rem;
-  /* Over the document viewer, left of the sidebar (17.5rem). */
+  /* Over the document viewer, left of the sidebar (26.25rem). */
   left: 2rem;
-  width: min(40rem, calc(100vw - 17.5rem - 4rem));
+  width: min(40rem, calc(100vw - 26.25rem - 4rem));
   display: flex;
   flex-direction: column;
   border-radius: 4px;
