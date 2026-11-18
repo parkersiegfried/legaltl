@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { closeDatabase, type Db } from '../db/client';
-import { auditExplanations } from '../db/schema';
+import { auditExplanations, pages } from '../db/schema';
 import { AppError } from '../errors';
 import { MockProvider, type MockReply, type MockScript } from '../models/mock';
 import type { CompletionRequest } from '../models/provider';
 import { PROMPTS } from '../prompts';
 import { captureLogs, testConfig, testDb } from '../testSupport';
-import { generate, type GenerateInput } from './generate';
+import { countWords, generate, type GenerateInput } from './generate';
 
 const MARKER = 'DOCUMENT-ONLY-MARKER';
 const CONTRACT = [
@@ -255,5 +255,64 @@ describe('generate: failures', () => {
     await expect(promise).rejects.toMatchObject({ code: 'GENERATOR_REFUSED' });
     expect(provider.calls.every((c) => c.system === PROMPTS.generator_map.text)).toBe(true);
     expect(auditRows()).toHaveLength(0);
+  });
+});
+
+describe('generate: word limit from the wiki', () => {
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
+
+  async function limitSent(
+    wikiPages: { slug: string; status: 'draft' | 'published'; bodyMd: string }[],
+    overrides: Record<string, unknown> = {},
+  ) {
+    db = testDb({ seed: false });
+    if (wikiPages.length > 0) {
+      db.insert(pages)
+        .values(wikiPages.map((p) => ({ ...p, title: p.slug, scope: 'clause' as const })))
+        .run();
+    }
+    const provider = new MockProvider([answer()], 'mock-generator');
+    const { logger, lines } = captureLogs();
+    await generate(
+      { provider, config: testConfig(overrides), db, log: logger },
+      {
+        requestId: 'req-1',
+        source: 'chat',
+        intent: 'clause',
+        text: 'What is severability?',
+        tags: [],
+        documentText: null,
+        classifierModel: 'mock-classifier',
+        classifierPromptVersion: 'v1',
+      },
+    );
+    return { message: provider.calls[0]!.messages[0]!.content, lines };
+  }
+
+  it('counts words, not Markdown markers', () => {
+    expect(countWords('## (1) Heading\n\n- one item\n- two | three\n\n---')).toBe(6);
+  });
+
+  it('caps the answer at the longest published page', async () => {
+    const { message, lines } = await limitSent([
+      { slug: 'short', status: 'published', bodyMd: words(50) },
+      { slug: 'long', status: 'published', bodyMd: `## Heading\n\n${words(120)}` },
+      { slug: 'draft', status: 'draft', bodyMd: words(900) },
+    ]);
+    expect(message).toContain('no longer than 121 words');
+    expect(lines).toContainEqual(
+      expect.objectContaining({ stage: 'generate', maxWords: 121, maxWordsFrom: 'wiki' }),
+    );
+  });
+
+  it('uses generator.fallbackMaxWords when no page is published', async () => {
+    const { message, lines } = await limitSent(
+      [{ slug: 'draft', status: 'draft', bodyMd: words(900) }],
+      { generator: { fallbackMaxWords: 250 } },
+    );
+    expect(message).toContain('no longer than 250 words');
+    expect(lines).toContainEqual(
+      expect.objectContaining({ stage: 'generate', maxWords: 250, maxWordsFrom: 'fallback' }),
+    );
   });
 });

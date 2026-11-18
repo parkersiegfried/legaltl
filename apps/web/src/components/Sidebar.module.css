@@ -60,7 +60,7 @@
     right: 0;
     bottom: 0;
     z-index: 20;
-    width: min(17.5rem, 100vw);
+    width: min(26.25rem, 100vw);
     box-shadow: -4px 0 16px rgb(0 0 0 / 15%);
   }
 }

@@ -6,7 +6,7 @@
 
 .main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(200px, 17.5rem);
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 26.25rem);
   min-height: 0;
 }
 
