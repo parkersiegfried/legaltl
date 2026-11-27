@@ -9,8 +9,9 @@ away on a clear prompt-injection attempt. Student attorneys write the wiki in an
 A landing page leads into the translator or into a scripted tutorial that walks through it with a
 sample contract.
 
-This is a **localhost prototype**: the server binds to `127.0.0.1` only, and there are no user
-accounts. See `CLAUDE.md` for the full brief, and **[docs/GUIDE.md](docs/GUIDE.md)** for a
+This is a **localhost prototype**: the server binds to `127.0.0.1` only (in Docker, the published
+port is bound to the host's `127.0.0.1`; see [Running with Docker](#running-with-docker)), and there
+are no user accounts. See `CLAUDE.md` for the full brief, and **[docs/GUIDE.md](docs/GUIDE.md)** for a
 step-by-step setup, testing, and usage guide (including how to write wiki pages that match). This
 README is the technical reference.
 
@@ -80,6 +81,55 @@ rows, but it adds back any sample page or tag that is missing, so do not re-run 
 the samples. The sample pages are placeholders, not legal content; delete them (in the admin area)
 before real use. To start over, stop the servers, delete the `data/` folder, and run
 `pnpm db:seed` (or just `pnpm dev` for an empty database).
+
+## Running with Docker
+
+The Docker image runs the whole app (the built web app and `/api`) as one process on port 8787, with
+OCR included. It needs only Docker (Docker Desktop on Mac/Windows, or Docker Engine with the
+Compose plugin on Linux), not Node.js or pnpm.
+
+```sh
+cp .env.example .env          # then fill in the values (see .env above)
+docker compose up --build -d  # first build takes a few minutes
+docker compose exec legaltl pnpm db:seed   # optional: sample vocabulary and [SAMPLE] pages
+```
+
+Open http://127.0.0.1:8787 (the translator is at `/translate`, the wiki at `/wiki`, admin at
+`/admin`). There is no Vite dev server and no hot reload: after changing source code, run
+`docker compose up --build -d` again.
+
+| Task                         | Command                                                                                                                               |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Logs (JSON)                  | `docker compose logs -f`                                                                                                              |
+| Stop / start                 | `docker compose down` / `docker compose up -d`                                                                                        |
+| Apply `.env` changes         | `docker compose up -d` (recreates the container; `restart` keeps the old env)                                                         |
+| Apply `config/app.yaml` edit | `docker compose restart` (the file is mounted read-only)                                                                              |
+| Model connection check       | `docker compose exec legaltl pnpm smoke:models`                                                                                       |
+| Back up the database         | `docker compose stop`, then `docker compose cp legaltl:/app/data/legaltl.sqlite ./legaltl-backup.sqlite`, then `docker compose start` |
+| Start over (deletes data)    | `docker compose down -v`, then `up -d` again                                                                                          |
+
+How it differs from `pnpm dev`:
+
+- **Network:** inside the container the server listens on `0.0.0.0` (a published port cannot
+  reach `127.0.0.1` inside a container), and `docker-compose.yml` publishes it on the host's
+  `127.0.0.1:8787` only, so the app is still reachable from this machine alone. This is switched
+  on by `LEGALTL_CONTAINER=1`, which the image sets; the server refuses to start with it outside a
+  container (it checks for `/.dockerenv` or `/run/.containerenv`). Do not change the `ports:` line
+  to drop the `127.0.0.1:` prefix.
+- **Web app:** the image builds `apps/web` and the server serves it (`LEGALTL_SERVE_WEB=1`).
+  Paths outside `/api` that a browser opens as a page get `index.html`; hashed bundles under
+  `/assets/` are cached for a year, everything else is revalidated. Outside Docker you can do the
+  same with `pnpm --filter @legaltl/web build`, then `LEGALTL_SERVE_WEB=1 pnpm --filter
+@legaltl/server start`.
+- **Data:** the SQLite database is in the `legaltl-data` volume (`/app/data`), so it survives
+  restarts and rebuilds. Uploaded documents stay in memory only, as outside Docker.
+- **Secrets:** `.env` is passed in by Compose (`env_file`) and is never copied into the image
+  (`.dockerignore`).
+- **Logs** are JSON (`NODE_ENV=production`). For pretty logs, add `NODE_ENV=development` to `.env`.
+- **Port:** if you change `server.port` in `config/app.yaml`, change both numbers in the `ports:`
+  line of `docker-compose.yml`, and the health check in the `Dockerfile`.
+- **Image:** Node 22 on Debian bookworm (slim), runs as the unprivileged `node` user, under
+  `tini`. It holds only the server's production dependencies plus the built web app.
 
 ## Configuration
 
@@ -303,6 +353,7 @@ Scanned PDFs are rejected with `PDF_NO_TEXT_LAYER` unless local OCR is installed
 
 - macOS: `brew install ocrmypdf`
 - Debian/Ubuntu: `sudo apt install ocrmypdf`
+- Docker: already in the image
 
 Both bring Tesseract, which OCR needs. With `ocr.enabled: auto` (the default) the server checks at
 startup that `ocrmypdf` and `tesseract` run, and logs whether OCR is available (and what is

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appConfigSchema, type AppConfig } from '@legaltl/shared';
@@ -69,4 +69,69 @@ export function loadAdminSecrets(env: NodeJS.ProcessEnv = process.env): {
     });
   }
   return { password: result.data.ADMIN_PASSWORD, cookieSecret: result.data.COOKIE_SECRET };
+}
+
+/**
+ * Set to `1` by the Docker image only. Inside a container the server must listen on every
+ * interface for a published port to reach it; docker-compose publishes that port on the host's
+ * 127.0.0.1 only, so the app stays reachable from this machine alone (§11).
+ */
+export const CONTAINER_ENV = 'LEGALTL_CONTAINER';
+
+/** Files Docker (`/.dockerenv`) and Podman (`/run/.containerenv`) create inside a container. */
+const CONTAINER_MARKERS = ['/.dockerenv', '/run/.containerenv'];
+
+function isInContainer(): boolean {
+  return CONTAINER_MARKERS.some((path) => existsSync(path));
+}
+
+function flag(env: NodeJS.ProcessEnv, name: string): boolean {
+  const value = env[name];
+  if (value === undefined || value === '') return false;
+  if (value === '1') return true;
+  throw new ConfigError(`${name} must be 1 or unset, not "${value}"`);
+}
+
+/**
+ * The address the server listens on: `server.host` (always 127.0.0.1), or 0.0.0.0 when
+ * LEGALTL_CONTAINER=1 inside a container. Outside a container that variable is refused, so it
+ * can never expose the server on a real network interface. Throws ConfigError.
+ */
+export function resolveListenHost(
+  config: AppConfig,
+  env: NodeJS.ProcessEnv = process.env,
+  inContainer: () => boolean = isInContainer,
+): string {
+  if (!flag(env, CONTAINER_ENV)) return config.server.host;
+  if (!inContainer()) {
+    throw new ConfigError(
+      `${CONTAINER_ENV}=1 is set, but the server is not running in a container. Unset it: ` +
+        'outside Docker the server listens on 127.0.0.1 only.',
+    );
+  }
+  return '0.0.0.0';
+}
+
+/** Set to `1` to serve the built web app (`pnpm --filter @legaltl/web build`) from the server. */
+export const SERVE_WEB_ENV = 'LEGALTL_SERVE_WEB';
+
+/** Where `vite build` writes the web app. */
+export const DEFAULT_WEB_DIST = resolve(REPO_ROOT, 'apps/web/dist');
+
+/**
+ * The built web app's directory when LEGALTL_SERVE_WEB=1, else null (the web app is then served
+ * by Vite through `pnpm dev`). Throws ConfigError if the build is missing.
+ */
+export function resolveWebRoot(
+  env: NodeJS.ProcessEnv = process.env,
+  dist: string = DEFAULT_WEB_DIST,
+): string | null {
+  if (!flag(env, SERVE_WEB_ENV)) return null;
+  if (!existsSync(resolve(dist, 'index.html'))) {
+    throw new ConfigError(
+      `${SERVE_WEB_ENV}=1 is set, but ${dist} has no index.html. ` +
+        'Build the web app first: pnpm --filter @legaltl/web build',
+    );
+  }
+  return dist;
 }

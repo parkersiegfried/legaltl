@@ -1,0 +1,20 @@
+# Run with: docker compose up --build   (then open http://127.0.0.1:8787)
+# Needs a filled-in .env next to this file (cp .env.example .env).
+services:
+  legaltl:
+    build: .
+    image: legaltl:latest
+    env_file: .env
+    ports:
+      # Host side bound to 127.0.0.1: the app is reachable from this machine only (§11).
+      # If you change server.port in config/app.yaml, change both numbers here too.
+      - '127.0.0.1:8787:8787'
+    volumes:
+      # Wiki pages, vocabulary, audit log, and site text survive restarts and rebuilds.
+      - legaltl-data:/app/data
+      # Edit config/app.yaml (e.g. to swap models), then: docker compose restart
+      - ./config/app.yaml:/app/config/app.yaml:ro
+    restart: unless-stopped
+
+volumes:
+  legaltl-data:
