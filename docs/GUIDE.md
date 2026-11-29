@@ -32,6 +32,12 @@ model settings, the full manual test checklist, troubleshooting, and known limit
 
 Setting up takes about 15 minutes. You type the commands below in a terminal (Terminal on a Mac).
 
+**Shortcut: Docker.** If you have [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+(or Docker on Linux), you can skip installing Node.js and pnpm. Get the code (step 1.2, without
+`pnpm install`), create `.env` (step 1.3), then run `docker compose up --build -d` and open
+http://127.0.0.1:8787. Add the sample wiki with `docker compose exec legaltl pnpm db:seed`. OCR is
+already included. The README's "Running with Docker" section covers logs, backups, and updates.
+
 ### 1.1 What you need
 
 | What                    | Details                                                                                                                                                                                                                                       |

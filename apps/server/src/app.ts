@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { STATUS_CODES } from 'node:http';
+import fastifyStatic from '@fastify/static';
 import type { AppConfig } from '@legaltl/shared';
 import { fastify, LogController, type FastifyReply } from 'fastify';
 import type { Db } from './db/client';
@@ -15,6 +16,7 @@ import type { AdminSecrets } from './routes/admin/auth';
 import { queryRoutes } from './routes/query';
 import { sessionRoutes } from './routes/session';
 import { siteContentRoutes } from './routes/siteContent';
+import { isPageRequest, webAppOptions } from './routes/web';
 import { wikiRoutes } from './routes/wiki';
 import { SessionStore } from './session/store';
 
@@ -53,6 +55,8 @@ export interface BuildAppOptions {
   sessions?: SessionDocuments;
   /** Admin password and cookie secret. Without them the admin API is not served. */
   admin?: AdminSecrets;
+  /** Built web app directory to serve (see `resolveWebRoot`), or null to serve only /api. */
+  webRoot?: string | null;
 }
 
 export function buildApp({
@@ -64,6 +68,7 @@ export function buildApp({
   store = new SessionStore({ settings: config.session, log: logger }),
   sessions = store,
   admin,
+  webRoot = null,
 }: BuildAppOptions) {
   const app = fastify({
     loggerInstance: logger,
@@ -124,7 +129,10 @@ export function buildApp({
     return reply.status(statusCode).send(body);
   });
 
-  app.setNotFoundHandler(async (request) => {
+  app.setNotFoundHandler(async (request, reply) => {
+    if (webRoot !== null && isPageRequest(request)) {
+      return reply.header('cache-control', 'no-cache').sendFile('index.html');
+    }
     throw new NotFoundError(`Route ${request.method} ${request.url} not found`);
   });
 
@@ -139,6 +147,7 @@ export function buildApp({
     prefix: '/api',
     deps: { config, db, providers, sessions },
   });
+  if (webRoot !== null) void app.register(fastifyStatic, webAppOptions(webRoot));
 
   return app;
 }

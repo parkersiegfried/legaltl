@@ -2,7 +2,13 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_CONFIG_PATH, loadConfig, parseConfig } from './config';
+import {
+  DEFAULT_CONFIG_PATH,
+  loadConfig,
+  parseConfig,
+  resolveListenHost,
+  resolveWebRoot,
+} from './config';
 import { ConfigError } from './errors';
 
 const minimal = () => ({
@@ -231,5 +237,61 @@ describe('parseConfig', () => {
     const raw: Record<string, unknown> = minimal();
     mutate(raw);
     expectConfigError(() => parseConfig(raw), messagePart);
+  });
+});
+
+describe('resolveListenHost', () => {
+  const config = parseConfig(minimal());
+  const inContainer = () => true;
+  const onHost = () => false;
+
+  it('listens on 127.0.0.1 without LEGALTL_CONTAINER, even inside a container', () => {
+    expect(resolveListenHost(config, {}, inContainer)).toBe('127.0.0.1');
+    expect(resolveListenHost(config, { LEGALTL_CONTAINER: '' }, inContainer)).toBe('127.0.0.1');
+  });
+
+  it('listens on every interface with LEGALTL_CONTAINER=1 inside a container', () => {
+    expect(resolveListenHost(config, { LEGALTL_CONTAINER: '1' }, inContainer)).toBe('0.0.0.0');
+  });
+
+  it('refuses LEGALTL_CONTAINER=1 outside a container', () => {
+    expectConfigError(
+      () => resolveListenHost(config, { LEGALTL_CONTAINER: '1' }, onHost),
+      'not running in a container',
+    );
+  });
+
+  it('refuses values other than 1', () => {
+    expectConfigError(
+      () => resolveListenHost(config, { LEGALTL_CONTAINER: 'true' }, inContainer),
+      'LEGALTL_CONTAINER must be 1 or unset',
+    );
+  });
+});
+
+describe('resolveWebRoot', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'legaltl-web-'));
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('serves no web app unless LEGALTL_SERVE_WEB=1', () => {
+    expect(resolveWebRoot({}, dir)).toBeNull();
+  });
+
+  it('returns the build directory when it has an index.html', () => {
+    writeFileSync(join(dir, 'index.html'), '<!doctype html>');
+    expect(resolveWebRoot({ LEGALTL_SERVE_WEB: '1' }, dir)).toBe(dir);
+  });
+
+  it('fails fast when the web app has not been built', () => {
+    expectConfigError(() => resolveWebRoot({ LEGALTL_SERVE_WEB: '1' }, dir), 'no index.html');
+  });
+
+  it('refuses values other than 1', () => {
+    expectConfigError(() => resolveWebRoot({ LEGALTL_SERVE_WEB: 'yes' }, dir), 'must be 1');
   });
 });

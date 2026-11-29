@@ -409,7 +409,7 @@ Rules:
 
 ## 11. Non-functional requirements
 
-- **Network:** the server binds to `127.0.0.1` only.
+- **Network:** the server binds to `127.0.0.1` only. The one exception is the Docker image: inside a container (`LEGALTL_CONTAINER=1`), it listens on `0.0.0.0`, and `docker-compose.yml` publishes the port on the host's `127.0.0.1` only.
 - **Logging:** pino, JSON in production and pretty in dev. Every request gets a `requestId`. Each pipeline stage logs `stage`, `durationMs`, and, for model calls, `model`, `inputTokens`, `outputTokens`, `cacheReadTokens`.
 - **Logs never contain document text or excerpts.** Query text is logged only at `debug` level.
 - **Errors:** typed error classes with stable `code`s, for example `UPLOAD_TOO_LARGE`, `UPLOAD_TOO_MANY_PAGES`, `UPLOAD_BAD_TYPE`, `PDF_NO_TEXT_LAYER`, `SESSION_NOT_FOUND`, `CLASSIFIER_INVALID_OUTPUT`, `MODEL_PROVIDER_ERROR`, `CONFIG_INVALID`. The UI always shows the message, code, and `requestId`.
