@@ -9,12 +9,6 @@ coverage/
 .env.*
 !.env.example
 
-# Local databases
-*.sqlite
-*.sqlite-journal
-*.db
-
 .DS_Store
 
-# Local SQLite database (database.path in config/app.yaml)
-data/
+
